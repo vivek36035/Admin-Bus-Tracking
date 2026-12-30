@@ -1,0 +1,404 @@
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+} from 'firebase/firestore';
+import { MapPin, Save, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { db } from '../config/firebase';
+import { useAuth } from '../context/AuthContext';
+import { apiRequest } from '../services/api';
+import type { AuditLogRecord, UserRecord, UserRole } from '../types/models';
+import { reverseGeocode } from '../utils/geocoding';
+import { loadLeaflet, MAP_TILE_LAYERS, type LeafletLib } from '../utils/leaflet';
+import { normalizeTimestampMs } from '../utils/routing';
+
+const ALL_ROLES: UserRole[] = [
+  'super_admin',
+  'transport_manager',
+  'dispatcher',
+  'driver',
+  'parent',
+];
+
+export function SettingsPage() {
+  const { staff } = useAuth();
+  const [form, setForm] = useState({
+    name: '',
+    transportDeskPhone: '',
+    emergencyHelpline: '',
+    contactEmail: '',
+    gpsTargetIntervalSeconds: '10',
+    staleLocationThresholdSeconds: '45',
+    defaultGeofenceRadiusMeters: '250',
+    retentionDays: '90',
+    schoolLat: 18.5204,
+    schoolLng: 73.8567,
+    schoolLocationName: 'School Campus',
+  });
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [users, setUsers] = useState<UserRecord[]>([]);
+  const [logs, setLogs] = useState<AuditLogRecord[]>([]);
+
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<any>(null);
+  const leafletRef = useRef<LeafletLib | null>(null);
+  const markerRef = useRef<any>(null);
+
+  const canManageRoles = staff?.role === 'super_admin';
+  const canViewLogs = staff?.role === 'super_admin' || staff?.role === 'transport_manager';
+
+  useEffect(() => {
+    if (!db || !staff) return;
+    const uSchool = onSnapshot(doc(db, 'schools', staff.schoolId), (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+      setForm({
+        name: d.name || '',
+        transportDeskPhone: d.transportDeskPhone || d.contactPhone || '',
+        emergencyHelpline: d.emergencyHelpline || '',
+        contactEmail: d.contactEmail || '',
+        gpsTargetIntervalSeconds: String(d.gpsTargetIntervalSeconds ?? 10),
+        staleLocationThresholdSeconds: String(d.staleLocationThresholdSeconds ?? 45),
+        defaultGeofenceRadiusMeters: String(d.defaultGeofenceRadiusMeters ?? 250),
+        retentionDays: String(d.retentionDays ?? 90),
+        schoolLat: typeof d.schoolLat === 'number' ? d.schoolLat : 18.5204,
+        schoolLng: typeof d.schoolLng === 'number' ? d.schoolLng : 73.8567,
+        schoolLocationName: d.schoolLocationName || 'School Campus',
+      });
+    });
+
+    const uUsers = canManageRoles
+      ? onSnapshot(
+          query(collection(db, 'users'), where('schoolId', '==', staff.schoolId), limit(100)),
+          (snap) => {
+            setUsers(snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<UserRecord, 'uid'>) })));
+          },
+        )
+      : () => undefined;
+
+    const uLogs = canViewLogs
+      ? onSnapshot(
+          query(collection(db, 'auditLogs'), where('schoolId', '==', staff.schoolId), limit(50)),
+          (snap) => {
+            const next = snap.docs.map((d) => ({
+              logId: d.id,
+              ...(d.data() as Omit<AuditLogRecord, 'logId'>),
+            }));
+            next.sort((a, b) => normalizeTimestampMs(b.createdAt) - normalizeTimestampMs(a.createdAt));
+            setLogs(next);
+          },
+        )
+      : () => undefined;
+
+    return () => {
+      uSchool();
+      uUsers();
+      uLogs();
+    };
+  }, [staff, canManageRoles, canViewLogs]);
+
+  // Interactive Leaflet School Location Picker
+  useEffect(() => {
+    let cancelled = false;
+    async function initMap() {
+      if (!mapContainerRef.current) return;
+      const L = await loadLeaflet();
+      if (cancelled || !mapContainerRef.current) return;
+      leafletRef.current = L;
+      const map = L.map(mapContainerRef.current, {
+        center: [form.schoolLat, form.schoolLng],
+        zoom: 13,
+      });
+      const cfg = MAP_TILE_LAYERS.default;
+      L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: cfg.maxZoom }).addTo(map);
+      markerRef.current = L.marker([form.schoolLat, form.schoolLng]).addTo(map);
+      map.on('click', async (ev: any) => {
+        const lat = Number(ev.latlng.lat);
+        const lng = Number(ev.latlng.lng);
+        markerRef.current?.setLatLng([lat, lng]);
+        const name = await reverseGeocode(lat, lng);
+        setForm((prev) => ({
+          ...prev,
+          schoolLat: lat,
+          schoolLng: lng,
+          schoolLocationName: name,
+        }));
+      });
+      mapRef.current = map;
+    }
+    void initMap();
+    return () => {
+      cancelled = true;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (markerRef.current) {
+      markerRef.current.setLatLng([form.schoolLat, form.schoolLng]);
+    }
+  }, [form.schoolLat, form.schoolLng]);
+
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!db || !staff) return;
+    setSaving(true);
+    setSavedMsg(null);
+    try {
+      await setDoc(
+        doc(db, 'schools', staff.schoolId),
+        {
+          name: form.name.trim(),
+          transportDeskPhone: form.transportDeskPhone.trim(),
+          emergencyHelpline: form.emergencyHelpline.trim(),
+          contactEmail: form.contactEmail.trim(),
+          gpsTargetIntervalSeconds: Number(form.gpsTargetIntervalSeconds) || 10,
+          staleLocationThresholdSeconds: Number(form.staleLocationThresholdSeconds) || 45,
+          defaultGeofenceRadiusMeters: Number(form.defaultGeofenceRadiusMeters) || 250,
+          retentionDays: Number(form.retentionDays) || 90,
+          schoolLat: form.schoolLat,
+          schoolLng: form.schoolLng,
+          schoolLocationName: form.schoolLocationName.trim(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      setSavedMsg('School configuration saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRoleChange = async (uid: string, role: UserRole) => {
+    try {
+      await apiRequest(`/users/${uid}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      });
+    } catch (err) {
+      window.alert(
+        err instanceof Error
+          ? err.message
+          : 'Failed to update role. Ensure the Express server is running.',
+      );
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        {/* School Config Form */}
+        <form onSubmit={handleSaveSettings} className="xl:col-span-6 bustrack-card p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-display font-bold text-ink-primary">
+              School Configuration
+            </h2>
+            {savedMsg && (
+              <span className="text-xs font-semibold text-status-success">{savedMsg}</span>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">School Name</label>
+            <input
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1">Transport Desk Phone</label>
+              <input
+                value={form.transportDeskPhone}
+                onChange={(e) => setForm({ ...form, transportDeskPhone: e.target.value })}
+                className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Emergency Helpline</label>
+              <input
+                value={form.emergencyHelpline}
+                onChange={(e) => setForm({ ...form, emergencyHelpline: e.target.value })}
+                className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium mb-1">Contact Email</label>
+            <input
+              type="email"
+              value={form.contactEmail}
+              onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
+              className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium mb-1">GPS Interval (s)</label>
+              <input
+                type="number"
+                value={form.gpsTargetIntervalSeconds}
+                onChange={(e) => setForm({ ...form, gpsTargetIntervalSeconds: e.target.value })}
+                className="w-full px-2.5 py-2 rounded-control border border-surface-outline text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium mb-1">Stale Cutoff (s)</label>
+              <input
+                type="number"
+                value={form.staleLocationThresholdSeconds}
+                onChange={(e) => setForm({ ...form, staleLocationThresholdSeconds: e.target.value })}
+                className="w-full px-2.5 py-2 rounded-control border border-surface-outline text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium mb-1">Geofence (m)</label>
+              <input
+                type="number"
+                value={form.defaultGeofenceRadiusMeters}
+                onChange={(e) => setForm({ ...form, defaultGeofenceRadiusMeters: e.target.value })}
+                className="w-full px-2.5 py-2 rounded-control border border-surface-outline text-sm tabular-nums"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium mb-1">Retention (d)</label>
+              <input
+                type="number"
+                value={form.retentionDays}
+                onChange={(e) => setForm({ ...form, retentionDays: e.target.value })}
+                className="w-full px-2.5 py-2 rounded-control border border-surface-outline text-sm tabular-nums"
+              />
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-control bg-primary hover:bg-primary-hover text-white text-sm font-semibold disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {saving ? 'Saving...' : 'Save Settings'}
+          </button>
+        </form>
+
+        {/* Interactive School Location Picker */}
+        <div className="xl:col-span-6 bustrack-card p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <MapPin className="h-4 w-4 text-primary" />
+            <h2 className="text-base font-display font-bold text-ink-primary">
+              School Location Picker
+            </h2>
+          </div>
+          <div className="h-72 rounded-control border border-surface-outline overflow-hidden bg-slate-100">
+            <div ref={mapContainerRef} className="h-full w-full" />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+            <span className="font-medium text-ink-primary">{form.schoolLocationName}</span>
+            <span className="font-mono tabular-nums">
+              {form.schoolLat.toFixed(5)}, {form.schoolLng.toFixed(5)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Staff Role Management (super_admin) */}
+      {canManageRoles && (
+        <div className="bustrack-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-surface-outline flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-display font-bold text-ink-primary">
+              Staff & User Role Management (via Express Admin SDK)
+            </h3>
+          </div>
+          <div className="overflow-x-auto max-h-72">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-surface-bg border-b border-surface-outline text-xs uppercase text-ink-muted">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">User</th>
+                  <th className="px-4 py-2.5 font-semibold">Email</th>
+                  <th className="px-4 py-2.5 font-semibold">Role</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-outline">
+                {users.map((u) => (
+                  <tr key={u.uid}>
+                    <td className="px-4 py-2.5 font-medium text-ink-primary">{u.displayName}</td>
+                    <td className="px-4 py-2.5 text-ink-secondary text-xs">{u.email}</td>
+                    <td className="px-4 py-2.5">
+                      <select
+                        value={u.role}
+                        onChange={(e) => void handleRoleChange(u.uid, e.target.value as UserRole)}
+                        className="px-2.5 py-1 rounded border border-surface-outline text-xs bg-surface"
+                      >
+                        {ALL_ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {role}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Audit Logs (super_admin & transport_manager) */}
+      {canViewLogs && (
+        <div className="bustrack-card overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-surface-outline flex items-center justify-between">
+            <h3 className="text-sm font-display font-bold text-ink-primary">
+              Audit Logs (Last 50)
+            </h3>
+            <span className="text-xs text-ink-muted tabular-nums">{logs.length} entry(ies)</span>
+          </div>
+          <div className="overflow-x-auto max-h-80">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-surface-bg border-b border-surface-outline text-ink-muted uppercase">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Time</th>
+                  <th className="px-4 py-2.5 font-semibold">Action</th>
+                  <th className="px-4 py-2.5 font-semibold">Role</th>
+                  <th className="px-4 py-2.5 font-semibold">Summary</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-outline">
+                {logs.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-ink-secondary">
+                      No audit logs recorded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  logs.map((log) => (
+                    <tr key={log.logId}>
+                      <td className="px-4 py-2.5 tabular-nums whitespace-nowrap text-ink-muted">
+                        {normalizeTimestampMs(log.createdAt)
+                          ? new Date(normalizeTimestampMs(log.createdAt)).toLocaleString()
+                          : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-primary">{log.action}</td>
+                      <td className="px-4 py-2.5 text-ink-secondary">{log.actorRole}</td>
+                      <td className="px-4 py-2.5 text-ink-primary">{log.summary}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
