@@ -84,7 +84,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    return onAuthStateChanged(auth, async (firebaseUser) => {
+    const firebaseAuth = auth;
+    return onAuthStateChanged(firebaseAuth, async (firebaseUser) => {
       if (!firebaseUser) {
         setUser(null);
         setStaff(null);
@@ -103,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(message);
         setUser(null);
         setStaff(null);
-        await signOut(auth);
+        await signOut(firebaseAuth);
       } finally {
         setLoading(false);
       }

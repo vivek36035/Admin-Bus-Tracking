@@ -319,7 +319,8 @@ export function RoutesPage() {
     if (!window.confirm('Append the School Campus stop to all routes that do not already have it?')) {
       return;
     }
-    const batch = writeBatch(db);
+    const firestore = db;
+    const batch = writeBatch(firestore);
     let updatedCount = 0;
     routes.forEach((r) => {
       const hasSchool = r.stops.some(
@@ -339,7 +340,7 @@ export function RoutesPage() {
             geofenceRadiusMeters: schoolConfig.defaultGeofenceRadiusMeters,
           },
         ];
-        batch.update(doc(db, 'routes', r.routeId), {
+        batch.update(doc(firestore, 'routes', r.routeId), {
           stops: nextStops,
           updatedAt: serverTimestamp(),
         });

@@ -12,19 +12,46 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
-import type { NotificationRecord, TripRecord } from '../types/models';
+import type {
+  DriverRecord,
+  NotificationRecord,
+  RouteRecord,
+  TripRecord,
+} from '../types/models';
 import { normalizeTimestampMs } from '../utils/routing';
+
+type AudienceTarget =
+  | 'all_parents'
+  | 'all_drivers'
+  | 'everyone'
+  | 'route_parents'
+  | 'trip'
+  | 'driver';
+
+const TARGET_LABELS: Record<AudienceTarget, string> = {
+  all_parents: 'All Parents',
+  all_drivers: 'All Drivers',
+  everyone: 'Everyone (All Parents + Drivers)',
+  route_parents: 'Parents of Specific Route',
+  trip: 'Specific Trip (Parents + Driver)',
+  driver: 'Specific Driver',
+};
 
 export function AnnouncementsPage() {
   const { staff } = useAuth();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [target, setTarget] = useState<'all' | 'trip'>('all');
+  const [target, setTarget] = useState<AudienceTarget>('all_parents');
   const [tripId, setTripId] = useState('');
+  const [routeId, setRouteId] = useState('');
+  const [driverId, setDriverId] = useState('');
   const [sending, setSending] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [trips, setTrips] = useState<TripRecord[]>([]);
+  const [routes, setRoutes] = useState<RouteRecord[]>([]);
+  const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [history, setHistory] = useState<NotificationRecord[]>([]);
 
   useEffect(() => {
@@ -42,6 +69,18 @@ export function AnnouncementsPage() {
       },
     );
     const u2 = onSnapshot(
+      query(collection(db, 'routes'), where('schoolId', '==', s), where('active', '==', true)),
+      (snap) => {
+        setRoutes(snap.docs.map((d) => ({ routeId: d.id, ...(d.data() as Omit<RouteRecord, 'routeId'>) })));
+      },
+    );
+    const u3 = onSnapshot(
+      query(collection(db, 'drivers'), where('schoolId', '==', s), where('active', '==', true)),
+      (snap) => {
+        setDrivers(snap.docs.map((d) => ({ driverId: d.id, ...(d.data() as Omit<DriverRecord, 'driverId'>) })));
+      },
+    );
+    const u4 = onSnapshot(
       query(
         collection(db, 'notifications'),
         where('schoolId', '==', s),
@@ -60,6 +99,8 @@ export function AnnouncementsPage() {
     return () => {
       u1();
       u2();
+      u3();
+      u4();
     };
   }, [staff]);
 
@@ -68,42 +109,65 @@ export function AnnouncementsPage() {
     if (!staff || !title.trim() || !body.trim()) return;
     setSending(true);
     setStatusMsg(null);
+    setErrorMsg(null);
     try {
-      const res = await apiRequest<{ recipientCount: number; pushDispatched: boolean }>(
-        '/announcements',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            title: title.trim(),
-            body: body.trim(),
-            target,
-            tripId: target === 'trip' ? tripId : undefined,
-          }),
-        },
-      );
+      const res = await apiRequest<{
+        recipientCount: number;
+        targetLabel: string;
+        pushDispatched: boolean;
+      }>('/announcements', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: title.trim(),
+          body: body.trim(),
+          target,
+          tripId: target === 'trip' ? tripId : undefined,
+          routeId: target === 'route_parents' ? routeId : undefined,
+          driverId: target === 'driver' ? driverId : undefined,
+        }),
+      });
       setStatusMsg(
-        `Sent to ${res.recipientCount} parent(s)${res.pushDispatched ? ' with push notifications' : ''}.`,
+        `Sent to ${res.targetLabel} — ${res.recipientCount} recipient(s)${res.pushDispatched ? ' with push notifications' : ''}.`,
       );
       setTitle('');
       setBody('');
     } catch {
       // Spark-plan direct Firestore fallback if Express server isn't running
       if (db) {
-        await addDoc(collection(db, 'notifications'), {
-          schoolId: staff.schoolId,
-          type: 'announcement',
-          title: title.trim(),
-          body: body.trim(),
-          recipientUids: [],
-          readByUids: [],
-          tripId: target === 'trip' && tripId ? tripId : null,
-          createdBy: staff.uid,
-          createdByName: staff.displayName,
-          createdAt: serverTimestamp(),
-        });
-        setStatusMsg('Saved announcement to Firestore (Express API offline, push not dispatched).');
-        setTitle('');
-        setBody('');
+        try {
+          const fallbackLabel =
+            target === 'route_parents'
+              ? `Parents of Route: ${routes.find((r) => r.routeId === routeId)?.name || routeId}`
+              : target === 'driver'
+                ? `Driver: ${drivers.find((d) => d.driverId === driverId)?.name || driverId}`
+                : target === 'trip'
+                  ? `Trip: ${trips.find((t) => t.tripId === tripId)?.routeName || tripId} (Parents + Driver)`
+                  : TARGET_LABELS[target];
+
+          await addDoc(collection(db, 'notifications'), {
+            schoolId: staff.schoolId,
+            type: 'announcement',
+            title: title.trim(),
+            body: body.trim(),
+            target,
+            targetLabel: fallbackLabel,
+            recipientUids: [],
+            readByUids: [],
+            tripId: target === 'trip' && tripId ? tripId : null,
+            routeId: target === 'route_parents' && routeId ? routeId : null,
+            driverId: target === 'driver' && driverId ? driverId : null,
+            createdBy: staff.uid,
+            createdByName: staff.displayName,
+            createdAt: serverTimestamp(),
+          });
+          setStatusMsg(
+            `Saved announcement for ${fallbackLabel} (Express API offline, push not dispatched).`,
+          );
+          setTitle('');
+          setBody('');
+        } catch (fsErr) {
+          setErrorMsg(fsErr instanceof Error ? fsErr.message : 'Failed to send announcement.');
+        }
       }
     } finally {
       setSending(false);
@@ -120,7 +184,7 @@ export function AnnouncementsPage() {
           </div>
           <div>
             <h2 className="text-base font-display font-bold text-ink-primary">New Announcement</h2>
-            <p className="text-xs text-ink-secondary">Delivered safely via Express server</p>
+            <p className="text-xs text-ink-secondary">Send to parents, drivers, routes, or trips</p>
           </div>
         </div>
 
@@ -129,18 +193,46 @@ export function AnnouncementsPage() {
             {statusMsg}
           </div>
         )}
+        {errorMsg && (
+          <div className="p-3 rounded-control bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+            {errorMsg}
+          </div>
+        )}
 
         <div>
           <label className="block text-xs font-medium mb-1">Target Audience</label>
           <select
             value={target}
-            onChange={(e) => setTarget(e.target.value as 'all' | 'trip')}
-            className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+            onChange={(e) => setTarget(e.target.value as AudienceTarget)}
+            className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm bg-surface"
           >
-            <option value="all">All Active Parents</option>
-            <option value="trip">Specific Trip Parents</option>
+            <option value="all_parents">All Parents</option>
+            <option value="all_drivers">All Drivers</option>
+            <option value="everyone">Everyone (All Parents + Drivers)</option>
+            <option value="route_parents">Parents of Specific Route</option>
+            <option value="trip">Specific Trip (Parents + Driver)</option>
+            <option value="driver">Specific Driver</option>
           </select>
         </div>
+
+        {target === 'route_parents' && (
+          <div>
+            <label className="block text-xs font-medium mb-1">Select Route *</label>
+            <select
+              required
+              value={routeId}
+              onChange={(e) => setRouteId(e.target.value)}
+              className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm bg-surface"
+            >
+              <option value="">Choose route...</option>
+              {routes.map((r) => (
+                <option key={r.routeId} value={r.routeId}>
+                  {r.name} {r.code ? `(${r.code})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {target === 'trip' && (
           <div>
@@ -149,12 +241,31 @@ export function AnnouncementsPage() {
               required
               value={tripId}
               onChange={(e) => setTripId(e.target.value)}
-              className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+              className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm bg-surface"
             >
               <option value="">Choose trip...</option>
               {trips.map((t) => (
                 <option key={t.tripId} value={t.tripId}>
-                  {t.date} · {t.busNumber} · {t.routeName}
+                  {t.date} · {t.busNumber} · {t.routeName} ({t.driverName})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {target === 'driver' && (
+          <div>
+            <label className="block text-xs font-medium mb-1">Select Driver *</label>
+            <select
+              required
+              value={driverId}
+              onChange={(e) => setDriverId(e.target.value)}
+              className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm bg-surface"
+            >
+              <option value="">Choose driver...</option>
+              {drivers.map((d) => (
+                <option key={d.driverId} value={d.driverId}>
+                  {d.name} {d.phone ? `(${d.phone})` : ''}
                 </option>
               ))}
             </select>
@@ -179,7 +290,7 @@ export function AnnouncementsPage() {
             rows={4}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="Write your announcement message for parents..."
+            placeholder="Write your announcement message..."
             className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
           />
         </div>
@@ -205,7 +316,11 @@ export function AnnouncementsPage() {
           </div>
         ) : (
           history.map((item) => {
+            const raw = item as unknown as Record<string, unknown>;
             const ts = normalizeTimestampMs(item.createdAt);
+            const targetBadge =
+              (typeof raw.targetLabel === 'string' && raw.targetLabel) ||
+              (item.tripId ? `Trip ${item.tripId.slice(0, 8)}` : 'All Parents');
             return (
               <div key={item.id} className="bustrack-card p-4 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
@@ -215,13 +330,15 @@ export function AnnouncementsPage() {
                   </span>
                 </div>
                 <p className="text-sm text-ink-secondary whitespace-pre-wrap">{item.body}</p>
-                <div className="flex items-center gap-3 pt-1 text-[11px] text-ink-muted">
-                  <span>By: {item.createdByName || 'Admin'}</span>
-                  <span>
-                    Target: {item.tripId ? `Trip ${item.tripId.slice(0, 8)}` : 'All Parents'}
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                  <span className="px-2 py-0.5 rounded-full bg-primary-container text-primary font-semibold">
+                    {targetBadge}
                   </span>
+                  <span className="text-ink-muted">By: {item.createdByName || 'Admin'}</span>
                   {Array.isArray(item.recipientUids) && item.recipientUids.length > 0 && (
-                    <span className="tabular-nums">{item.recipientUids.length} recipient(s)</span>
+                    <span className="text-ink-muted tabular-nums">
+                      · {item.recipientUids.length} recipient(s)
+                    </span>
                   )}
                 </div>
               </div>

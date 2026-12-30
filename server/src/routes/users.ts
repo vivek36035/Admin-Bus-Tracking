@@ -114,7 +114,7 @@ router.post(
 );
 
 router.patch('/:uid/role', requireAuth, requireRole('super_admin'), async (req, res) => {
-  const { uid } = req.params;
+  const uid = Array.isArray(req.params.uid) ? req.params.uid[0] : req.params.uid;
   const { role, active } = req.body ?? {};
 
   if (!ALL_ROLES.includes(role)) {
