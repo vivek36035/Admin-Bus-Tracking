@@ -432,35 +432,35 @@ export function HistoryPage() {
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex p-1 rounded-control bg-surface border border-surface-outline">
+      <div className="flex flex-wrap gap-1 p-1 rounded-control bg-surface border border-surface-outline w-full sm:w-fit">
         <button
           type="button"
           onClick={() => setTab('alerts')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold ${
             tab === 'alerts' ? 'bg-primary text-white' : 'text-ink-secondary'
           }`}
         >
-          <AlertTriangle className="h-4 w-4" />
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           Open Alerts ({openAlertsCount})
         </button>
         <button
           type="button"
           onClick={() => setTab('history')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold ${
             tab === 'history' ? 'bg-primary text-white' : 'text-ink-secondary'
           }`}
         >
-          <History className="h-4 w-4" />
+          <History className="h-4 w-4 shrink-0" />
           Trip History
         </button>
         <button
           type="button"
           onClick={() => setTab('reports')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
+          className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold ${
             tab === 'reports' ? 'bg-primary text-white' : 'text-ink-secondary'
           }`}
         >
-          <FileSpreadsheet className="h-4 w-4" />
+          <FileSpreadsheet className="h-4 w-4 shrink-0" />
           7-Report Center
         </button>
       </div>

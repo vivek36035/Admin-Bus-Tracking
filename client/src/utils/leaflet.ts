@@ -50,6 +50,15 @@ const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
 
 let leafletPromise: Promise<LeafletLib> | null = null;
 
+export function escapeHtml(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function loadLeaflet(): Promise<LeafletLib> {
   if (typeof window !== 'undefined' && window.L) {
     return Promise.resolve(window.L);

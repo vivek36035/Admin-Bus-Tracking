@@ -282,6 +282,7 @@ export function FeesPage() {
     note: '',
   });
   const [actionError, setActionError] = useState<string | null>(null);
+  const [kpiModal, setKpiModal] = useState<'total' | 'paid' | 'remaining' | 'pending' | null>(null);
 
   useEffect(() => {
     if (!db || !staff) return;
@@ -745,9 +746,13 @@ export function FeesPage() {
           <span>{actionError}</span>
         </div>
       )}
-      {/* 4 Summary KPI Cards */}
+      {/* 4 Clickable Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bustrack-card-hover stagger-item stagger-1 p-4 border-blue-300/80 bg-gradient-to-br from-blue-100 via-blue-50/80 to-white">
+        <button
+          type="button"
+          onClick={() => setKpiModal('total')}
+          className="bustrack-card-hover hover:scale-[1.03] hover:-translate-y-1 transition-all duration-200 stagger-item stagger-1 p-4 text-left border-blue-300/80 bg-gradient-to-br from-blue-100 via-blue-50/80 to-white"
+        >
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-[#1E3A8A]">Total Fees</p>
             <IndianRupee className="h-4 w-4 text-[#1E3A8A]" />
@@ -755,8 +760,13 @@ export function FeesPage() {
           <p className="mt-2 text-2xl font-display font-extrabold text-[#1E3A8A] tabular-nums">
             {formatInr(totals.totalExpected)}
           </p>
-        </div>
-        <div className="bustrack-card-hover stagger-item stagger-2 p-4 border-emerald-300/90 bg-gradient-to-br from-emerald-100 via-emerald-50/80 to-white">
+          <p className="mt-1 text-[10px] font-medium text-[#1E3A8A]/70">Click for details</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setKpiModal('paid')}
+          className="bustrack-card-hover hover:scale-[1.03] hover:-translate-y-1 transition-all duration-200 stagger-item stagger-2 p-4 text-left border-emerald-300/90 bg-gradient-to-br from-emerald-100 via-emerald-50/80 to-white"
+        >
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-emerald-800">Total Paid</p>
             <CheckCircle2 className="h-4 w-4 text-emerald-700" />
@@ -764,8 +774,13 @@ export function FeesPage() {
           <p className="mt-2 text-2xl font-display font-extrabold text-emerald-800 tabular-nums">
             {formatInr(totals.totalPaid)}
           </p>
-        </div>
-        <div className="bustrack-card-hover stagger-item stagger-3 p-4 border-rose-300/90 bg-gradient-to-br from-rose-100 via-rose-50/80 to-white">
+          <p className="mt-1 text-[10px] font-medium text-emerald-800/70">Click for details</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setKpiModal('remaining')}
+          className="bustrack-card-hover hover:scale-[1.03] hover:-translate-y-1 transition-all duration-200 stagger-item stagger-3 p-4 text-left border-rose-300/90 bg-gradient-to-br from-rose-100 via-rose-50/80 to-white"
+        >
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-rose-800">Remaining Due</p>
             <AlertCircle className="h-4 w-4 text-rose-700" />
@@ -773,8 +788,13 @@ export function FeesPage() {
           <p className="mt-2 text-2xl font-display font-extrabold text-rose-700 tabular-nums">
             {formatInr(totals.totalRemaining)}
           </p>
-        </div>
-        <div className="bustrack-card-hover stagger-item stagger-4 p-4 border-amber-300/90 bg-gradient-to-br from-amber-100 via-amber-50/80 to-white">
+          <p className="mt-1 text-[10px] font-medium text-rose-800/70">Click for details</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setKpiModal('pending')}
+          className="bustrack-card-hover hover:scale-[1.03] hover:-translate-y-1 transition-all duration-200 stagger-item stagger-4 p-4 text-left border-amber-300/90 bg-gradient-to-br from-amber-100 via-amber-50/80 to-white"
+        >
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-amber-900">Students Pending</p>
             <Clock className="h-4 w-4 text-amber-700" />
@@ -782,7 +802,8 @@ export function FeesPage() {
           <p className="mt-2 text-2xl font-display font-extrabold text-amber-900 tabular-nums">
             {totals.pendingCount}
           </p>
-        </div>
+          <p className="mt-1 text-[10px] font-medium text-amber-900/70">Click for details</p>
+        </button>
       </div>
 
       {/* Controls Bar */}
@@ -793,7 +814,7 @@ export function FeesPage() {
             {parentGroups.length} Parent(s)
           </span>
 
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative w-full sm:flex-1 sm:min-w-[200px]">
             <Search className="h-4 w-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
@@ -1477,6 +1498,132 @@ export function FeesPage() {
           </div>
         </div>
       )}
+      {/* Centered KPI Breakdown Details Modal */}
+      {kpiModal && (() => {
+        const rows =
+          kpiModal === 'total'
+            ? mergedFees
+            : kpiModal === 'paid'
+              ? mergedFees.filter((f) => f.paidAmount > 0)
+              : mergedFees.filter((f) => f.remainingAmount > 0);
+        const modalMeta = {
+          total: {
+            title: 'Total Fees Breakdown',
+            valueLabel: 'Total Fee',
+            valueColor: 'text-[#1E3A8A]',
+            totalText: formatInr(totals.totalExpected),
+          },
+          paid: {
+            title: 'Total Paid Breakdown',
+            valueLabel: 'Paid',
+            valueColor: 'text-emerald-700',
+            totalText: formatInr(totals.totalPaid),
+          },
+          remaining: {
+            title: 'Remaining Due Breakdown',
+            valueLabel: 'Remaining',
+            valueColor: 'text-rose-600',
+            totalText: formatInr(totals.totalRemaining),
+          },
+          pending: {
+            title: 'Students Pending Fees',
+            valueLabel: 'Remaining',
+            valueColor: 'text-amber-800',
+            totalText: `${totals.pendingCount} student(s)`,
+          },
+        }[kpiModal];
+
+        return (
+          <div
+            className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/55 p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setKpiModal(null);
+            }}
+          >
+            <div className="bustrack-card w-full max-w-2xl p-5 space-y-4 shadow-2xl">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-display font-bold text-ink-primary">
+                    {modalMeta.title}
+                  </h3>
+                  <p className="text-xs text-ink-secondary tabular-nums mt-0.5">
+                    {rows.length} student(s) · Total:{' '}
+                    <strong className={modalMeta.valueColor}>{modalMeta.totalText}</strong>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setKpiModal(null)}
+                  className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="overflow-x-auto max-h-80 border border-surface-outline rounded-control">
+                <table className="w-full text-xs text-left">
+                  <thead className="sticky top-0 uppercase">
+                    <tr>
+                      <th className="px-3 py-2.5 font-semibold">Student</th>
+                      <th className="px-3 py-2.5 font-semibold">Parent</th>
+                      <th className="px-3 py-2.5 font-semibold">Route</th>
+                      <th className="px-3 py-2.5 font-semibold text-right">
+                        {modalMeta.valueLabel}
+                      </th>
+                      <th className="px-3 py-2.5 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-outline">
+                    {rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-ink-secondary">
+                          No students found in this category.
+                        </td>
+                      </tr>
+                    ) : (
+                      rows.map((f) => (
+                        <tr key={f.student.studentId}>
+                          <td className="px-3 py-2.5 font-semibold text-ink-primary">
+                            {f.student.name}
+                          </td>
+                          <td className="px-3 py-2.5 text-ink-secondary">{f.guardianNames}</td>
+                          <td className="px-3 py-2.5 text-ink-secondary">{f.routeName}</td>
+                          <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${modalMeta.valueColor}`}>
+                            {formatInr(
+                              kpiModal === 'total'
+                                ? f.totalFee
+                                : kpiModal === 'paid'
+                                  ? f.paidAmount
+                                  : f.remainingAmount,
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${statusBadge(f.status)}`}
+                            >
+                              {f.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-surface-outline">
+                <button
+                  type="button"
+                  onClick={() => setKpiModal(null)}
+                  className="px-4 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

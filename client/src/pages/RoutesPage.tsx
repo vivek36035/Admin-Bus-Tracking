@@ -32,7 +32,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 import type { RouteRecord, RouteStop, SchoolConfig } from '../types/models';
 import { reverseGeocode, searchPlacesIndia, type PlaceSuggestion } from '../utils/geocoding';
-import { loadLeaflet, MAP_TILE_LAYERS, type LeafletLib, type MapLayerKey } from '../utils/leaflet';
+import { escapeHtml, loadLeaflet, MAP_TILE_LAYERS, type LeafletLib, type MapLayerKey } from '../utils/leaflet';
 import { computeStopDistances, distanceKm, fetchOsrmPolyline, formatKm } from '../utils/routing';
 
 export function RoutesPage() {
@@ -244,7 +244,7 @@ export function RoutesPage() {
         iconAnchor: [13, 13],
       });
       L.marker([schoolConfig.schoolLat, schoolConfig.schoolLng], { icon: schoolIcon })
-        .bindPopup(`<strong>${schoolConfig.name}</strong>`)
+        .bindPopup(`<strong>${escapeHtml(schoolConfig.name)}</strong>`)
         .addTo(layer);
     }
 
@@ -257,7 +257,7 @@ export function RoutesPage() {
         iconAnchor: [12, 12],
       });
       L.marker([s.lat, s.lng], { icon })
-        .bindPopup(`<strong>#${idx + 1} ${s.name}</strong>`)
+        .bindPopup(`<strong>#${idx + 1} ${escapeHtml(s.name)}</strong>`)
         .addTo(layer);
     });
 
@@ -270,7 +270,7 @@ export function RoutesPage() {
         fillColor: '#10B981',
         fillOpacity: 1,
       })
-        .bindPopup(`<strong>New: ${pendingStop.name}</strong>`)
+        .bindPopup(`<strong>New: ${escapeHtml(pendingStop.name)}</strong>`)
         .addTo(layer);
       if (form.stops.length > 0) {
         const last = form.stops[form.stops.length - 1];
@@ -690,7 +690,7 @@ export function RoutesPage() {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
               {/* Left Form + Stops */}
               <div className="lg:col-span-6 space-y-3">
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <div className="col-span-2">
                     <label className="block text-xs font-medium mb-1">Route Name *</label>
                     <input
@@ -791,7 +791,7 @@ export function RoutesPage() {
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
                           type="time"
                           value={st.plannedMorningTime || ''}
@@ -862,7 +862,7 @@ export function RoutesPage() {
                     Fit Route
                   </button>
                 </div>
-                <div className="rounded-control border border-surface-outline overflow-hidden h-[390px] bg-slate-100">
+                <div className="rounded-control border border-surface-outline overflow-hidden h-[280px] sm:h-[360px] lg:h-[390px] bg-slate-100">
                   <div ref={mapContainerRef} className="h-full w-full" />
                 </div>
                 <p className="text-[11px] text-ink-muted">
@@ -943,7 +943,7 @@ export function RoutesPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-[11px] font-medium text-ink-secondary mb-1">
                     Morning (AM)

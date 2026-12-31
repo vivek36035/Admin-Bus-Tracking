@@ -3,8 +3,11 @@
 @tailwind utilities;
 
 @layer base {
-  html {
+  html,
+  body {
     scroll-behavior: smooth;
+    overflow-x: hidden;
+    max-width: 100%;
   }
   body {
     background-color: #d2eefc;
@@ -169,6 +172,8 @@ tbody tr:hover {
 
 .fixed.inset-0.flex > .bustrack-card {
   animation: modal-pop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  max-height: 92dvh;
+  overflow-y: auto;
 }
 
 .tabular-nums {

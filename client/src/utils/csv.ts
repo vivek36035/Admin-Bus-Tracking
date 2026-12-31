@@ -4,7 +4,15 @@ export function downloadCsv(
   rows: Array<Array<string | number | boolean | null | undefined>>,
 ): void {
   const escapeCell = (val: string | number | boolean | null | undefined): string => {
-    const str = val === null || val === undefined ? '' : String(val);
+    let str = val === null || val === undefined ? '' : String(val);
+    // Neutralize Excel formula injection (=, +, -, @) while keeping plain numbers intact
+    if (
+      typeof val === 'string' &&
+      /^[=+\-@\t\r]/.test(str) &&
+      !/^-?\d+(\.\d+)?$/.test(str.trim())
+    ) {
+      str = `'${str}`;
+    }
     if (/[",\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }

@@ -234,7 +234,7 @@ export function FleetPage() {
     <div className="space-y-4">
       {/* Tabs & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="inline-flex p-1 rounded-control bg-surface border border-surface-outline self-start">
+        <div className="flex flex-wrap p-1 rounded-control bg-surface border border-surface-outline w-full sm:w-fit self-start">
           <button
             type="button"
             onClick={() => setTab('buses')}

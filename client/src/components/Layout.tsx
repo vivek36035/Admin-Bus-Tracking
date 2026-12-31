@@ -158,12 +158,12 @@ export function Layout() {
 
       {/* Main Content (independent scroll) */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        <header className="h-16 shrink-0 bg-[#4B5563] border-b border-[#6B7280] px-4 lg:px-6 flex items-center justify-between z-20 shadow-sm">
-          <div className="flex items-center gap-3">
+        <header className="h-14 sm:h-16 shrink-0 bg-[#4B5563] border-b border-[#6B7280] px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 z-20 shadow-sm">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-gray-200 hover:bg-white/10 border border-gray-600"
+              className="lg:hidden p-2 rounded-xl text-gray-200 hover:bg-white/10 border border-gray-600 shrink-0"
               aria-label="Open sidebar"
             >
               <Menu className="h-5 w-5" />
@@ -172,35 +172,35 @@ export function Layout() {
               <button
                 type="button"
                 onClick={() => navigate(-1)}
-                className="p-2 rounded-xl text-white bg-white/10 hover:bg-white/20 border border-white/20"
+                className="p-2 rounded-xl text-white bg-white/10 hover:bg-white/20 border border-white/20 shrink-0"
                 title="Go back"
                 aria-label="Go back"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
-            <div>
+            <div className="min-w-0">
               <h1
                 key={currentTitle}
-                className="title-slide text-lg font-display font-bold text-white leading-tight"
+                className="title-slide text-base sm:text-lg font-display font-bold text-white leading-tight truncate"
               >
                 {currentTitle}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <span className="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 live-dot" />
               System Online
             </span>
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-white/10 text-gray-100 border border-white/15">
+            <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-mono font-medium bg-white/10 text-gray-100 border border-white/15">
               {staff?.schoolId}
             </span>
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 lg:p-6">
+        <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 lg:p-6">
           <div key={location.pathname} className="page-enter max-w-7xl w-full mx-auto">
             <Outlet />
           </div>

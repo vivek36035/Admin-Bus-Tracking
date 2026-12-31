@@ -126,11 +126,7 @@ export function AnnouncementsPage() {
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      const res = await apiRequest<{
-        recipientCount: number;
-        targetLabel: string;
-        pushDispatched: boolean;
-      }>('/announcements', {
+      await apiRequest('/announcements', {
         method: 'POST',
         body: JSON.stringify({
           title: title.trim(),
@@ -141,9 +137,8 @@ export function AnnouncementsPage() {
           driverId: target === 'driver' ? driverId : undefined,
         }),
       });
-      setStatusMsg(
-        `Sent to ${res.targetLabel} — ${res.recipientCount} recipient(s)${res.pushDispatched ? ' with push notifications' : ''}.`,
-      );
+      setStatusMsg('Announcement sent successfully.');
+      window.setTimeout(() => setStatusMsg(null), 4000);
       setTitle('');
       setBody('');
     } catch {
@@ -376,7 +371,7 @@ export function AnnouncementsPage() {
                 key={item.id}
                 className={`bustrack-card-hover p-4 space-y-1.5 ${cardColor}`}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <h4 className="text-sm font-bold text-ink-primary">{item.title}</h4>
                   <span className="text-[11px] text-ink-muted tabular-nums whitespace-nowrap">
                     {ts ? new Date(ts).toLocaleString() : 'Just now'}

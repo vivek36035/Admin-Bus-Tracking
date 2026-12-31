@@ -262,7 +262,7 @@ export function StudentsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="inline-flex p-1 rounded-control bg-surface border border-surface-outline self-start">
+        <div className="flex flex-wrap p-1 rounded-control bg-surface border border-surface-outline w-full sm:w-fit self-start">
           <button
             type="button"
             onClick={() => setTab('students')}
@@ -316,7 +316,7 @@ export function StudentsPage() {
 
       {tab === 'students' && (
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative w-full sm:flex-1 sm:min-w-[200px]">
             <Search className="h-4 w-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}

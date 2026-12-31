@@ -32,7 +32,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { db, rtdb } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import type { LiveLocation, RouteRecord, SchoolConfig, TripRecord } from '../types/models';
-import { loadLeaflet, MAP_TILE_LAYERS, type LeafletLib, type MapLayerKey } from '../utils/leaflet';
+import { escapeHtml, loadLeaflet, MAP_TILE_LAYERS, type LeafletLib, type MapLayerKey } from '../utils/leaflet';
 import {
   fetchOsrmPolyline,
   formatRelativeTime,
@@ -345,8 +345,8 @@ export function LiveFleetPage() {
       L.marker([schoolConfig.schoolLat, schoolConfig.schoolLng], { icon })
         .bindPopup(
           `<div style="font-family:Inter,sans-serif;font-size:12px;">
-            <strong>${schoolConfig.name}</strong><br/>
-            <span>${schoolConfig.schoolLocationName}</span>
+            <strong>${escapeHtml(schoolConfig.name)}</strong><br/>
+            <span>${escapeHtml(schoolConfig.schoolLocationName)}</span>
           </div>`,
         )
         .addTo(layer);
@@ -401,11 +401,11 @@ export function LiveFleetPage() {
           })
             .bindPopup(
               `<div style="font-family:Inter,sans-serif;font-size:12px;line-height:1.4;">
-                <strong>#${idx + 1} ${stop.name}</strong><br/>
-                <span style="color:#64748B;">Route: ${route.name}</span><br/>
-                ${stop.plannedMorningTime ? `Morning: ${stop.plannedMorningTime}<br/>` : ''}
-                ${stop.plannedAfternoonTime ? `Afternoon: ${stop.plannedAfternoonTime}<br/>` : ''}
-                Geofence: ${stop.geofenceRadiusMeters ?? schoolConfig.defaultGeofenceRadiusMeters}m
+                <strong>#${idx + 1} ${escapeHtml(stop.name)}</strong><br/>
+                <span style="color:#64748B;">Route: ${escapeHtml(route.name)}</span><br/>
+                ${stop.plannedMorningTime ? `Morning: ${escapeHtml(stop.plannedMorningTime)}<br/>` : ''}
+                ${stop.plannedAfternoonTime ? `Afternoon: ${escapeHtml(stop.plannedAfternoonTime)}<br/>` : ''}
+                Geofence: ${Number(stop.geofenceRadiusMeters ?? schoolConfig.defaultGeofenceRadiusMeters)}m
               </div>`,
             )
             .addTo(layer);
@@ -457,7 +457,7 @@ export function LiveFleetPage() {
       const icon = L.divIcon({
         className: 'bustrack-bus-marker',
         html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);">
-          <div style="margin-bottom:3px;background:#0F172A;color:#FFFFFF;border:1.5px solid #FFFFFF;border-radius:6px;padding:1px 6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,.35);">${trip.busNumber || 'BUS'}</div>
+          <div style="margin-bottom:3px;background:#0F172A;color:#FFFFFF;border:1.5px solid #FFFFFF;border-radius:6px;padding:1px 6px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;white-space:nowrap;box-shadow:0 2px 6px rgba(15,23,42,.35);">${escapeHtml(trip.busNumber || 'BUS')}</div>
           <div style="width:40px;height:40px;border-radius:9999px;background:${bg};border:3px solid #FFFFFF;box-shadow:0 0 0 5px ${ringColor},0 6px 16px rgba(15,23,42,.32);display:flex;align-items:center;justify-content:center;">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
               <path d="M8 6v6"/>
@@ -483,10 +483,10 @@ export function LiveFleetPage() {
         .bindPopup(
           `<div style="font-family:Inter,sans-serif;font-size:12px;line-height:1.5;min-width:170px;">
             <div style="display:flex;align-items:center;gap:6px;">
-              <strong>${trip.busNumber}</strong> ${demoBadge}
+              <strong>${escapeHtml(trip.busNumber)}</strong> ${demoBadge}
             </div>
-            <div>Driver: ${trip.driverName}</div>
-            <div>Route: ${trip.routeName}</div>
+            <div>Driver: ${escapeHtml(trip.driverName)}</div>
+            <div>Route: ${escapeHtml(trip.routeName)}</div>
             <div>Accuracy: ${typeof location.accuracy === 'number' ? `${Math.round(location.accuracy)}m` : 'N/A'}</div>
             <div>Updated: ${formatRelativeTime(location.timestamp)}</div>
             <div style="margin-top:4px;font-weight:600;color:${stale ? '#D97706' : '#059669'};">
@@ -815,7 +815,7 @@ export function LiveFleetPage() {
             {dataError && <div className="text-red-400">error: {dataError}</div>}
           </div>
         )}
-        <div className={`relative w-full bg-slate-100 ${isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'}`}>
+        <div className={`relative w-full bg-slate-100 ${isFullscreen ? 'flex-1 min-h-0' : 'h-[380px] sm:h-[460px] lg:h-[540px]'}`}>
           <div ref={mapContainerRef} className="h-full w-full z-0" />
 
           {/* Floating Back button when in Fullscreen */}

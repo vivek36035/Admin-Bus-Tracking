@@ -295,7 +295,7 @@ export function TripsPage() {
       {/* Header Controls */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 rounded-control bg-surface border border-surface-outline">
+          <div className="flex flex-wrap p-1 rounded-control bg-surface border border-surface-outline">
             <button
               type="button"
               onClick={() => setView('daily')}
@@ -445,14 +445,14 @@ export function TripsPage() {
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <div className="grid grid-cols-7 gap-2 text-center text-xs font-semibold text-ink-muted mb-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2 text-center text-[10px] sm:text-xs font-semibold text-ink-muted mb-2">
             {WEEKDAYS.map((w) => (
               <div key={w}>{w}</div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {calendarCells.map((cell, idx) => {
-              if (!cell.date) return <div key={`empty-${idx}`} className="h-20" />;
+              if (!cell.date) return <div key={`empty-${idx}`} className="h-12 sm:h-20" />;
               const dayTrips = tripsByDate.get(cell.date) || [];
               const hasActive = dayTrips.some((t) => t.status === 'active' || t.status === 'completed');
               const hasCancelled = dayTrips.some((t) => t.status === 'cancelled');
@@ -465,7 +465,7 @@ export function TripsPage() {
                     setSelectedDate(cell.date!);
                     setView('daily');
                   }}
-                  className={`h-20 p-2 rounded-control border text-left flex flex-col justify-between transition-colors hover:border-primary ${
+                  className={`h-12 sm:h-20 p-1 sm:p-2 rounded-lg sm:rounded-control border text-left flex flex-col justify-between transition-colors hover:border-primary ${
                     cell.date === selectedDate ? 'border-primary bg-primary-container/40' : 'border-surface-outline bg-surface'
                   }`}
                 >
@@ -566,7 +566,7 @@ export function TripsPage() {
                 ))}
               </div>
             )}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium mb-1">Direction</label>
                 <select value={form.direction} onChange={(e) => setForm({ ...form, direction: e.target.value as DirectionChoice })} className="w-full px-2 py-2 rounded-control border border-surface-outline text-xs">

@@ -31,7 +31,11 @@ app.use((_req, res) => {
   res.status(404).json({ error: 'API route not found.' });
 });
 
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: Error & { type?: string; status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400)) {
+    res.status(400).json({ error: 'Invalid JSON request body.' });
+    return;
+  }
   console.error('[server error]', err);
   res.status(500).json({ error: 'Internal server error.' });
 });
