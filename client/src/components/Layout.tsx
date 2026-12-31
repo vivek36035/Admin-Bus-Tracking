@@ -164,7 +164,10 @@ export function Layout() {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-lg font-display font-bold text-white leading-tight">
+              <h1
+                key={currentTitle}
+                className="title-slide text-lg font-display font-bold text-white leading-tight"
+              >
                 {currentTitle}
               </h1>
             </div>
@@ -182,7 +185,7 @@ export function Layout() {
         </header>
 
         <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 lg:p-6">
-          <div className="max-w-7xl w-full mx-auto">
+          <div key={location.pathname} className="page-enter max-w-7xl w-full mx-auto">
             <Outlet />
           </div>
         </main>

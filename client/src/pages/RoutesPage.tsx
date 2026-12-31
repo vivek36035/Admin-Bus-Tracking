@@ -16,7 +16,9 @@ import {
   ChevronDown,
   ChevronUp,
   Edit2,
+  Layers,
   MapPin,
+  Maximize2,
   Plus,
   Route,
   School,
@@ -30,8 +32,8 @@ import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 import type { RouteRecord, RouteStop, SchoolConfig } from '../types/models';
 import { reverseGeocode, searchPlacesIndia, type PlaceSuggestion } from '../utils/geocoding';
-import { loadLeaflet, MAP_TILE_LAYERS, type LeafletLib } from '../utils/leaflet';
-import { fetchOsrmPolyline } from '../utils/routing';
+import { loadLeaflet, MAP_TILE_LAYERS, type LeafletLib, type MapLayerKey } from '../utils/leaflet';
+import { computeStopDistances, distanceKm, fetchOsrmPolyline, formatKm } from '../utils/routing';
 
 export function RoutesPage() {
   const { staff } = useAuth();
@@ -52,10 +54,17 @@ export function RoutesPage() {
   const [placeQuery, setPlaceQuery] = useState('');
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [saving, setSaving] = useState(false);
+  const [layerKey, setLayerKey] = useState<MapLayerKey>('default');
+  const [mapReady, setMapReady] = useState(false);
+  const [pendingStop, setPendingStop] = useState<RouteStop | null>(null);
+  const [deleteStopTarget, setDeleteStopTarget] = useState<{ index: number; stop: RouteStop } | null>(null);
+  const [initialFormSnapshot, setInitialFormSnapshot] = useState('');
+  const [unsavedPromptOpen, setUnsavedPromptOpen] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
   const leafletRef = useRef<LeafletLib | null>(null);
+  const tileLayerRef = useRef<any>(null);
   const layerRef = useRef<any>(null);
 
   useEffect(() => {
@@ -125,39 +134,46 @@ export function RoutesPage() {
             : [18.5204, 73.8567];
 
       const map = L.map(mapContainerRef.current, { center, zoom: 12 });
-      const cfg = MAP_TILE_LAYERS.default;
-      L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: cfg.maxZoom }).addTo(map);
+      const cfg = MAP_TILE_LAYERS[layerKey];
+      tileLayerRef.current = L.tileLayer(cfg.url, {
+        attribution: cfg.attribution,
+        maxZoom: cfg.maxZoom,
+      }).addTo(map);
       layerRef.current = L.layerGroup().addTo(map);
 
       map.on('click', async (ev: any) => {
         const lat = Number(ev.latlng.lat);
         const lng = Number(ev.latlng.lng);
+        const defaultRadius = schoolConfig?.defaultGeofenceRadiusMeters ?? 250;
+        // Show centered confirmation modal immediately with loading placeholder name
+        setPendingStop({
+          stopId: `stop_${Date.now()}`,
+          name: 'Loading place name...',
+          order: 0,
+          lat,
+          lng,
+          plannedMorningTime: '',
+          plannedAfternoonTime: '',
+          geofenceRadiusMeters: defaultRadius,
+        });
         const name = await reverseGeocode(lat, lng);
-        setForm((prev) => ({
-          ...prev,
-          stops: [
-            ...prev.stops,
-            {
-              stopId: `stop_${Date.now()}`,
-              name,
-              order: prev.stops.length,
-              lat,
-              lng,
-              plannedMorningTime: '',
-              plannedAfternoonTime: '',
-              geofenceRadiusMeters: schoolConfig?.defaultGeofenceRadiusMeters ?? 250,
-            },
-          ],
-        }));
+        setPendingStop((prev) =>
+          prev && prev.lat === lat && prev.lng === lng && prev.name === 'Loading place name...'
+            ? { ...prev, name }
+            : prev,
+        );
       });
 
       mapRef.current = map;
+      setMapReady(true);
       window.setTimeout(() => map.invalidateSize(), 150);
     }
 
     void init();
     return () => {
       cancelled = true;
+      setMapReady(false);
+      tileLayerRef.current = null;
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -165,37 +181,134 @@ export function RoutesPage() {
     };
   }, [builderOpen]);
 
-  // Draw builder stops & OSRM polyline
+  // Switch tile layer (Default / Satellite / Terrain)
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = leafletRef.current;
+    if (!map || !L || !mapReady) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const cfg = MAP_TILE_LAYERS[layerKey];
+    tileLayerRef.current = L.tileLayer(cfg.url, {
+      attribution: cfg.attribution,
+      maxZoom: cfg.maxZoom,
+    }).addTo(map);
+    tileLayerRef.current.bringToBack?.();
+  }, [layerKey, mapReady]);
+
+  const hasFittedBuilderRef = useRef(false);
+
+  const fitBuilderRoute = () => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!L || !map) return;
+    const pts: Array<[number, number]> = form.stops.map((s) => [s.lat, s.lng]);
+    if (pendingStop) pts.push([pendingStop.lat, pendingStop.lng]);
+    if (
+      pts.length === 0 &&
+      schoolConfig?.schoolLat !== null &&
+      schoolConfig?.schoolLng !== null &&
+      schoolConfig?.schoolLat !== undefined &&
+      schoolConfig?.schoolLng !== undefined
+    ) {
+      pts.push([schoolConfig.schoolLat, schoolConfig.schoolLng]);
+    }
+    if (pts.length === 1) {
+      map.setView(pts[0], 14, { animate: true });
+    } else if (pts.length > 1) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [36, 36] });
+    }
+  };
+
+  // Draw current route stops, school marker, pending stop preview & OSRM polyline
   useEffect(() => {
     const L = leafletRef.current;
     const layer = layerRef.current;
-    if (!L || !layer || !builderOpen) return;
+    const map = mapRef.current;
+    if (!L || !layer || !map || !builderOpen || !mapReady) return;
     let cancelled = false;
     layer.clearLayers();
 
+    // School marker for geographic context
+    if (
+      schoolConfig?.schoolLat !== null &&
+      schoolConfig?.schoolLng !== null &&
+      schoolConfig?.schoolLat !== undefined &&
+      schoolConfig?.schoolLng !== undefined
+    ) {
+      const schoolIcon = L.divIcon({
+        className: '',
+        html: `<div style="background:#1E3A8A;color:#F59E0B;border:2px solid #fff;border-radius:8px;width:26px;height:26px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,.25);font-size:12px;font-weight:700;">S</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13],
+      });
+      L.marker([schoolConfig.schoolLat, schoolConfig.schoolLng], { icon: schoolIcon })
+        .bindPopup(`<strong>${schoolConfig.name}</strong>`)
+        .addTo(layer);
+    }
+
+    // Current route ordered stops
     form.stops.forEach((s, idx) => {
-      L.circleMarker([s.lat, s.lng], {
-        radius: 7,
-        color: '#1E3A8A',
-        weight: 2,
-        fillColor: '#F59E0B',
-        fillOpacity: 1,
-      })
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="width:24px;height:24px;border-radius:9999px;background:#F59E0B;color:#0F172A;border:2px solid #1E3A8A;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(15,23,42,.25);">${idx + 1}</div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12],
+      });
+      L.marker([s.lat, s.lng], { icon })
         .bindPopup(`<strong>#${idx + 1} ${s.name}</strong>`)
         .addTo(layer);
     });
 
+    // Pending stop preview marker + dashed connector from last stop
+    if (pendingStop) {
+      L.circleMarker([pendingStop.lat, pendingStop.lng], {
+        radius: 9,
+        color: '#FFFFFF',
+        weight: 2.5,
+        fillColor: '#10B981',
+        fillOpacity: 1,
+      })
+        .bindPopup(`<strong>New: ${pendingStop.name}</strong>`)
+        .addTo(layer);
+      if (form.stops.length > 0) {
+        const last = form.stops[form.stops.length - 1];
+        L.polyline(
+          [
+            [last.lat, last.lng],
+            [pendingStop.lat, pendingStop.lng],
+          ],
+          { color: '#10B981', weight: 3, dashArray: '6,6', opacity: 0.9 },
+        ).addTo(layer);
+      }
+    }
+
+    // OSRM road-following polyline for the current route
     if (form.stops.length >= 2) {
       void fetchOsrmPolyline(form.stops).then((coords) => {
         if (!cancelled && coords.length >= 2) {
-          L.polyline(coords, { color: '#1E3A8A', weight: 4, opacity: 0.8 }).addTo(layer);
+          L.polyline(coords, { color: '#1E3A8A', weight: 4, opacity: 0.85 }).addTo(layer);
         }
       });
     }
+
+    // Auto-fit once when builder opens so the entire current route is immediately visible
+    if (!hasFittedBuilderRef.current) {
+      hasFittedBuilderRef.current = true;
+      window.setTimeout(() => fitBuilderRoute(), 180);
+    }
+
     return () => {
       cancelled = true;
     };
-  }, [form.stops, builderOpen]);
+  }, [form.stops, pendingStop, builderOpen, mapReady, schoolConfig]);
+
+  useEffect(() => {
+    if (!builderOpen) {
+      hasFittedBuilderRef.current = false;
+    }
+  }, [builderOpen]);
 
   const filteredRoutes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -210,47 +323,98 @@ export function RoutesPage() {
   }, [routes, search]);
 
   const openNewRoute = () => {
+    const empty = { name: '', code: '', description: '', active: true, stops: [] as RouteStop[] };
     setEditingRoute(null);
-    setForm({ name: '', code: '', description: '', active: true, stops: [] });
+    setForm(empty);
+    setInitialFormSnapshot(JSON.stringify(empty));
+    setUnsavedPromptOpen(false);
     setPlaceQuery('');
     setSuggestions([]);
     setBuilderOpen(true);
   };
 
   const openEditRoute = (r: RouteRecord) => {
-    setEditingRoute(r);
-    setForm({
+    const initial = {
       name: r.name || '',
       code: r.code || '',
       description: r.description || '',
       active: r.active !== false,
       stops: [...r.stops].sort((a, b) => a.order - b.order),
-    });
+    };
+    setEditingRoute(r);
+    setForm(initial);
+    setInitialFormSnapshot(JSON.stringify(initial));
+    setUnsavedPromptOpen(false);
     setPlaceQuery('');
     setSuggestions([]);
     setBuilderOpen(true);
   };
 
+  const hasUnsavedChanges =
+    builderOpen && initialFormSnapshot !== '' && JSON.stringify(form) !== initialFormSnapshot;
+
+  const requestCloseBuilder = () => {
+    if (hasUnsavedChanges) {
+      setUnsavedPromptOpen(true);
+      return;
+    }
+    setBuilderOpen(false);
+  };
+
+  // Warn when refreshing/closing browser tab with unsaved route changes
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  // Intercept Escape key when Route Builder is open
+  useEffect(() => {
+    if (!builderOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !pendingStop && !deleteStopTarget && !unsavedPromptOpen) {
+        e.preventDefault();
+        requestCloseBuilder();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [builderOpen, hasUnsavedChanges, pendingStop, deleteStopTarget, unsavedPromptOpen]);
+
   const addSuggestedStop = (p: PlaceSuggestion) => {
+    setPendingStop({
+      stopId: `stop_${Date.now()}`,
+      name: p.shortName,
+      order: form.stops.length,
+      lat: p.lat,
+      lng: p.lng,
+      plannedMorningTime: '',
+      plannedAfternoonTime: '',
+      geofenceRadiusMeters: schoolConfig?.defaultGeofenceRadiusMeters ?? 250,
+    });
+    setPlaceQuery('');
+    setSuggestions([]);
+    mapRef.current?.setView([p.lat, p.lng], 14);
+  };
+
+  const confirmAddPendingStop = () => {
+    if (!pendingStop || !pendingStop.name.trim()) return;
     setForm((prev) => ({
       ...prev,
       stops: [
         ...prev.stops,
         {
-          stopId: `stop_${Date.now()}`,
-          name: p.shortName,
+          ...pendingStop,
+          name: pendingStop.name.trim(),
           order: prev.stops.length,
-          lat: p.lat,
-          lng: p.lng,
-          plannedMorningTime: '',
-          plannedAfternoonTime: '',
-          geofenceRadiusMeters: schoolConfig?.defaultGeofenceRadiusMeters ?? 250,
         },
       ],
     }));
-    setPlaceQuery('');
-    setSuggestions([]);
-    mapRef.current?.setView([p.lat, p.lng], 14);
+    setPendingStop(null);
   };
 
   const moveStop = (index: number, delta: -1 | 1) => {
@@ -264,8 +428,7 @@ export function RoutesPage() {
     });
   };
 
-  const handleSaveRoute = async (e: FormEvent) => {
-    e.preventDefault();
+  const saveRouteChanges = async () => {
     if (!db || !staff || !form.name.trim()) return;
     setSaving(true);
     try {
@@ -295,10 +458,16 @@ export function RoutesPage() {
           createdAt: serverTimestamp(),
         });
       }
+      setUnsavedPromptOpen(false);
       setBuilderOpen(false);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveRoute = async (e: FormEvent) => {
+    e.preventDefault();
+    await saveRouteChanges();
   };
 
   const handleDeleteRoute = async (r: RouteRecord) => {
@@ -400,6 +569,7 @@ export function RoutesPage() {
           filteredRoutes.map((r) => {
             const expanded = expandedId === r.routeId;
             const stops = [...r.stops].sort((a, b) => a.order - b.order);
+            const dist = computeStopDistances(stops);
             return (
               <div key={r.routeId} className="bustrack-card overflow-hidden">
                 <div className="p-4 flex items-center justify-between gap-3">
@@ -430,7 +600,9 @@ export function RoutesPage() {
                         </span>
                       </div>
                       <p className="text-xs text-ink-secondary mt-0.5 tabular-nums">
-                        {stops.length} stop(s){r.description ? ` · ${r.description}` : ''}
+                        {stops.length} stop(s)
+                        {stops.length >= 2 ? ` · ${formatKm(dist.totalKm)} total` : ''}
+                        {r.description ? ` · ${r.description}` : ''}
                       </p>
                     </div>
                     {expanded ? (
@@ -463,7 +635,12 @@ export function RoutesPage() {
                               </span>
                               <span className="font-medium text-ink-primary">{st.name}</span>
                             </div>
-                            <div className="flex items-center gap-3 text-ink-secondary tabular-nums">
+                            <div className="flex flex-wrap items-center gap-2.5 text-ink-secondary tabular-nums">
+                              <span className="px-2 py-0.5 rounded bg-primary-container text-primary font-semibold text-[11px]">
+                                {idx === 0
+                                  ? 'Start (0.0 km)'
+                                  : `${formatKm(dist.fromStartKm[idx])} (+${formatKm(dist.segmentKm[idx])})`}
+                              </span>
                               {st.plannedMorningTime && <span>AM: {st.plannedMorningTime}</span>}
                               {st.plannedAfternoonTime && <span>PM: {st.plannedAfternoonTime}</span>}
                               <span>Geofence: {st.geofenceRadiusMeters ?? 250}m</span>
@@ -482,7 +659,14 @@ export function RoutesPage() {
 
       {/* Interactive Route Builder Modal */}
       {builderOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/40 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/40 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              requestCloseBuilder();
+            }
+          }}
+        >
           <form
             onSubmit={handleSaveRoute}
             className="bustrack-card w-full max-w-5xl max-h-[92vh] overflow-y-auto p-5 space-y-4"
@@ -491,7 +675,7 @@ export function RoutesPage() {
               <h3 className="text-base font-display font-bold">
                 {editingRoute ? `Edit Route — ${editingRoute.name}` : 'Create Route & Stops'}
               </h3>
-              <button type="button" onClick={() => setBuilderOpen(false)} className="p-1 rounded-lg hover:bg-surface-bg">
+              <button type="button" onClick={requestCloseBuilder} className="p-1 rounded-lg hover:bg-surface-bg">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -560,7 +744,15 @@ export function RoutesPage() {
 
                 {/* Ordered Stops List */}
                 <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {form.stops.map((st, idx) => (
+                  {form.stops.length >= 2 && (
+                    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-primary-container/70 text-[11px] font-semibold text-primary tabular-nums">
+                      <span>{form.stops.length} stops configured</span>
+                      <span>Total: {formatKm(computeStopDistances(form.stops).totalKm)}</span>
+                    </div>
+                  )}
+                  {(() => {
+                    const builderDist = computeStopDistances(form.stops);
+                    return form.stops.map((st, idx) => (
                     <div key={st.stopId} className="p-2.5 rounded-control border border-surface-outline bg-surface-bg space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="h-5 w-5 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center shrink-0">
@@ -575,6 +767,9 @@ export function RoutesPage() {
                           }}
                           className="flex-1 px-2 py-1 rounded border border-surface-outline text-xs bg-surface"
                         />
+                        <span className="text-[10px] font-mono font-semibold text-primary whitespace-nowrap tabular-nums">
+                          {idx === 0 ? '0.0 km' : formatKm(builderDist.fromStartKm[idx])}
+                        </span>
                         <button type="button" onClick={() => moveStop(idx, -1)} className="p-1 text-ink-muted hover:text-ink-primary">
                           <ArrowUp className="h-3.5 w-3.5" />
                         </button>
@@ -583,12 +778,7 @@ export function RoutesPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            setForm((prev) => ({
-                              ...prev,
-                              stops: prev.stops.filter((_, i) => i !== idx).map((s, i) => ({ ...s, order: i })),
-                            }))
-                          }
+                          onClick={() => setDeleteStopTarget({ index: idx, stop: st })}
                           className="p-1 text-ink-muted hover:text-status-error"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -631,16 +821,44 @@ export function RoutesPage() {
                         />
                       </div>
                     </div>
-                  ))}
+                  ));
+                  })()}
                 </div>
               </div>
 
               {/* Right Map Picker */}
-              <div className="lg:col-span-6">
-                <div className="rounded-control border border-surface-outline overflow-hidden h-[420px] bg-slate-100">
+              <div className="lg:col-span-6 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-1 bg-surface-bg p-1 rounded-control border border-surface-outline">
+                    <Layers className="h-3.5 w-3.5 text-ink-muted ml-1.5" />
+                    {(Object.keys(MAP_TILE_LAYERS) as MapLayerKey[]).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setLayerKey(key)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                          layerKey === key
+                            ? 'bg-primary text-white'
+                            : 'text-ink-secondary hover:text-ink-primary'
+                        }`}
+                      >
+                        {MAP_TILE_LAYERS[key].label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fitBuilderRoute}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-control border border-surface-outline bg-surface hover:bg-surface-bg text-xs font-medium text-ink-primary"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    Fit Route
+                  </button>
+                </div>
+                <div className="rounded-control border border-surface-outline overflow-hidden h-[390px] bg-slate-100">
                   <div ref={mapContainerRef} className="h-full w-full" />
                 </div>
-                <p className="mt-1.5 text-[11px] text-ink-muted">
+                <p className="text-[11px] text-ink-muted">
                   Click anywhere on the map to add a stop and auto-fill its name using Nominatim.
                 </p>
               </div>
@@ -656,7 +874,7 @@ export function RoutesPage() {
                 Active route
               </label>
               <div className="flex gap-2">
-                <button type="button" onClick={() => setBuilderOpen(false)} className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold">
+                <button type="button" onClick={requestCloseBuilder} className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold">
                   Cancel
                 </button>
                 <button type="submit" disabled={saving} className="px-4 py-2 rounded-control bg-primary text-white text-xs font-semibold disabled:opacity-50">
@@ -665,6 +883,238 @@ export function RoutesPage() {
               </div>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Centered Confirm Add Stop Modal */}
+      {pendingStop && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-accent-container text-amber-700 flex items-center justify-center shrink-0">
+                  <MapPin className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-display font-bold text-ink-primary">
+                    Add This Stop?
+                  </h3>
+                  <p className="text-[11px] font-mono text-ink-muted tabular-nums">
+                    {pendingStop.lat.toFixed(5)}, {pendingStop.lng.toFixed(5)}
+                  </p>
+                  {form.stops.length > 0 && (() => {
+                    const last = form.stops[form.stops.length - 1];
+                    const seg = distanceKm(last.lat, last.lng, pendingStop.lat, pendingStop.lng);
+                    const total = computeStopDistances(form.stops).totalKm + seg;
+                    return (
+                      <p className="text-[11px] font-semibold text-primary mt-0.5 tabular-nums">
+                        +{formatKm(seg)} from previous stop · {formatKm(total)} from Stop 1
+                      </p>
+                    );
+                  })()}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingStop(null)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-ink-primary mb-1">
+                  Stop Name *
+                </label>
+                <input
+                  value={pendingStop.name}
+                  onChange={(e) => setPendingStop({ ...pendingStop, name: e.target.value })}
+                  placeholder="Enter stop name"
+                  className="w-full px-3 py-2 rounded-control border border-surface-outline text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                    Morning (AM)
+                  </label>
+                  <input
+                    type="time"
+                    value={pendingStop.plannedMorningTime || ''}
+                    onChange={(e) =>
+                      setPendingStop({ ...pendingStop, plannedMorningTime: e.target.value })
+                    }
+                    className="w-full px-2 py-2 rounded-control border border-surface-outline text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                    Afternoon (PM)
+                  </label>
+                  <input
+                    type="time"
+                    value={pendingStop.plannedAfternoonTime || ''}
+                    onChange={(e) =>
+                      setPendingStop({ ...pendingStop, plannedAfternoonTime: e.target.value })
+                    }
+                    className="w-full px-2 py-2 rounded-control border border-surface-outline text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-ink-secondary mb-1">
+                    Geofence (m)
+                  </label>
+                  <input
+                    type="number"
+                    min={50}
+                    value={pendingStop.geofenceRadiusMeters ?? 250}
+                    onChange={(e) =>
+                      setPendingStop({
+                        ...pendingStop,
+                        geofenceRadiusMeters: Number(e.target.value) || 250,
+                      })
+                    }
+                    className="w-full px-2 py-2 rounded-control border border-surface-outline text-xs tabular-nums"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                onClick={() => setPendingStop(null)}
+                className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!pendingStop.name.trim() || pendingStop.name === 'Loading place name...'}
+                onClick={confirmAddPendingStop}
+                className="px-4 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50"
+              >
+                Add Stop
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Confirm Delete Stop Modal */}
+      {deleteStopTarget && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-red-50 text-status-error flex items-center justify-center shrink-0">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-display font-bold text-ink-primary">
+                    Delete This Stop?
+                  </h3>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    Stop #{deleteStopTarget.index + 1}:{' '}
+                    <span className="font-semibold text-ink-primary">
+                      {deleteStopTarget.stop.name}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteStopTarget(null)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-ink-secondary">
+              Are you sure you want to remove this stop from the route? Click{' '}
+              <span className="font-semibold">Save Route</span> afterward to apply changes.
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                onClick={() => setDeleteStopTarget(null)}
+                className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const removeIdx = deleteStopTarget.index;
+                  setForm((prev) => ({
+                    ...prev,
+                    stops: prev.stops
+                      .filter((_, i) => i !== removeIdx)
+                      .map((s, i) => ({ ...s, order: i })),
+                  }));
+                  setDeleteStopTarget(null);
+                }}
+                className="px-4 py-2 rounded-control bg-status-error hover:bg-red-600 text-white text-xs font-semibold"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Unsaved Changes Modal */}
+      {unsavedPromptOpen && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-display font-bold text-ink-primary">
+                  Unsaved Changes
+                </h3>
+                <p className="text-xs text-ink-secondary mt-1">
+                  You made changes to this route that haven&apos;t been saved yet. Would you like to save before closing?
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnsavedPromptOpen(false)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                onClick={() => setUnsavedPromptOpen(false)}
+                className="px-3.5 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnsavedPromptOpen(false);
+                  setBuilderOpen(false);
+                }}
+                className="px-3.5 py-2 rounded-control border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-status-error"
+              >
+                Close Without Saving
+              </button>
+              <button
+                type="button"
+                disabled={saving || !form.name.trim()}
+                onClick={() => void saveRouteChanges()}
+                className="px-3.5 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {saving ? 'Saving...' : 'Save Route'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -34,6 +34,48 @@ export async function fetchOsrmPolyline(stops: RouteStop[]): Promise<Array<[numb
   }
 }
 
+export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371; // Earth radius in km
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+export function computeStopDistances(stops: RouteStop[]): {
+  segmentKm: number[];
+  fromStartKm: number[];
+  totalKm: number;
+} {
+  const segmentKm: number[] = [];
+  const fromStartKm: number[] = [];
+  let running = 0;
+
+  stops.forEach((s, i) => {
+    if (i === 0) {
+      segmentKm.push(0);
+      fromStartKm.push(0);
+    } else {
+      const prev = stops[i - 1];
+      const seg = distanceKm(prev.lat, prev.lng, s.lat, s.lng);
+      running += seg;
+      segmentKm.push(seg);
+      fromStartKm.push(running);
+    }
+  });
+
+  return { segmentKm, fromStartKm, totalKm: running };
+}
+
+export function formatKm(km: number): string {
+  if (!Number.isFinite(km) || km <= 0) return '0.0 km';
+  return `${km.toFixed(1)} km`;
+}
+
 export function normalizeTimestampMs(raw: unknown): number {
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     // Handle seconds vs milliseconds timestamps
