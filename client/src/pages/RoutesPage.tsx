@@ -571,7 +571,14 @@ export function RoutesPage() {
             const stops = [...r.stops].sort((a, b) => a.order - b.order);
             const dist = computeStopDistances(stops);
             return (
-              <div key={r.routeId} className="bustrack-card overflow-hidden">
+              <div
+                key={r.routeId}
+                className={`bustrack-card-hover overflow-hidden ${
+                  r.active
+                    ? 'border-l-4 border-l-emerald-500 border-emerald-300/80 bg-gradient-to-br from-emerald-100/90 via-emerald-50/70 to-white'
+                    : 'border-l-4 border-l-slate-400 border-slate-300/80 bg-gradient-to-br from-slate-100 via-slate-50/70 to-white'
+                }`}
+              >
                 <div className="p-4 flex items-center justify-between gap-3">
                   <button
                     type="button"

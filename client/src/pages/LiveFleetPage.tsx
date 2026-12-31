@@ -10,6 +10,7 @@ import {
 } from 'firebase/firestore';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bus,
   Crosshair,
   Eye,
@@ -573,6 +574,18 @@ export function LiveFleetPage() {
     }
   }, [isFullscreen, mapReady]);
 
+  // Allow pressing Escape to exit fullscreen map
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
+
   // Auto-fit once for stops/school, AND re-fit once the first real bus GPS coordinate arrives
   useEffect(() => {
     if (!mapReady) return;
@@ -619,45 +632,45 @@ export function LiveFleetPage() {
   };
 
   return (
-    <div className={isFullscreen ? 'fixed inset-0 z-40 bg-surface-bg p-3 flex flex-col gap-3' : 'space-y-4'}>
+    <div className={isFullscreen ? 'fixed inset-0 z-50 bg-surface-bg p-3 flex flex-col gap-3' : 'space-y-4'}>
       {/* Live Status Summary Strip */}
       {!isFullscreen && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bustrack-card px-4 py-3 flex items-center justify-between">
+          <div className="bustrack-card-hover px-4 py-3 flex items-center justify-between border-blue-300/80 bg-gradient-to-br from-blue-100 via-blue-50/80 to-white">
             <div>
-              <p className="text-[11px] font-medium text-ink-muted">Active Trips</p>
-              <p className="text-xl font-display font-bold text-ink-primary tabular-nums">
+              <p className="text-[11px] font-semibold text-[#1E3A8A]">Active Trips</p>
+              <p className="text-xl font-display font-extrabold text-[#1E3A8A] tabular-nums">
                 {enrichedTrips.length}
               </p>
             </div>
             <Radio className="h-5 w-5 text-primary" />
           </div>
-          <div className="bustrack-card px-4 py-3 flex items-center justify-between border-emerald-200 bg-emerald-50/40">
+          <div className="bustrack-card-hover px-4 py-3 flex items-center justify-between border-emerald-300/90 bg-gradient-to-br from-emerald-100 via-emerald-50/80 to-white">
             <div>
-              <p className="text-[11px] font-medium text-emerald-700">Live Signal</p>
-              <p className="text-xl font-display font-bold text-emerald-700 tabular-nums">
+              <p className="text-[11px] font-semibold text-emerald-800">Live Signal</p>
+              <p className="text-xl font-display font-extrabold text-emerald-800 tabular-nums">
                 {liveCount}
               </p>
             </div>
             <Bus className="h-5 w-5 text-status-success" />
           </div>
-          <div className="bustrack-card px-4 py-3 flex items-center justify-between border-amber-200 bg-amber-50/40">
+          <div className="bustrack-card-hover px-4 py-3 flex items-center justify-between border-amber-300/90 bg-gradient-to-br from-amber-100 via-amber-50/80 to-white">
             <div>
-              <p className="text-[11px] font-medium text-amber-800">Stale Signal</p>
-              <p className="text-xl font-display font-bold text-amber-800 tabular-nums">
+              <p className="text-[11px] font-semibold text-amber-900">Stale Signal</p>
+              <p className="text-xl font-display font-extrabold text-amber-900 tabular-nums">
                 {staleCount}
               </p>
             </div>
-            <AlertTriangle className="h-5 w-5 text-accent" />
+            <AlertTriangle className="h-5 w-5 text-amber-600" />
           </div>
-          <div className="bustrack-card px-4 py-3 flex items-center justify-between">
+          <div className="bustrack-card-hover px-4 py-3 flex items-center justify-between border-slate-300/90 bg-gradient-to-br from-slate-200/80 via-slate-100/70 to-white">
             <div>
-              <p className="text-[11px] font-medium text-ink-muted">No GPS Yet</p>
-              <p className="text-xl font-display font-bold text-ink-secondary tabular-nums">
+              <p className="text-[11px] font-semibold text-slate-700">No GPS Yet</p>
+              <p className="text-xl font-display font-extrabold text-slate-800 tabular-nums">
                 {noGpsCount}
               </p>
             </div>
-            <Crosshair className="h-5 w-5 text-ink-muted" />
+            <Crosshair className="h-5 w-5 text-slate-600" />
           </div>
         </div>
       )}
@@ -758,10 +771,21 @@ export function LiveFleetPage() {
             <button
               type="button"
               onClick={() => setIsFullscreen((v) => !v)}
-              className="p-1.5 rounded-control border border-surface-outline bg-surface hover:bg-surface-bg text-ink-primary"
-              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen map'}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-control border text-xs font-semibold transition-colors ${
+                isFullscreen
+                  ? 'border-primary bg-primary text-white hover:bg-primary-hover'
+                  : 'border-surface-outline bg-surface hover:bg-surface-bg text-ink-primary'
+              }`}
+              title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen map'}
             >
-              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  Exit
+                </>
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5" />
+              )}
             </button>
             {followTripId && (
               <button
@@ -793,6 +817,19 @@ export function LiveFleetPage() {
         )}
         <div className={`relative w-full bg-slate-100 ${isFullscreen ? 'flex-1 min-h-0' : 'h-[540px]'}`}>
           <div ref={mapContainerRef} className="h-full w-full z-0" />
+
+          {/* Floating Back button when in Fullscreen */}
+          {isFullscreen && (
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(false)}
+              className="absolute left-3 top-3 z-[400] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-control bg-surface border border-surface-outline shadow-md text-xs font-bold text-ink-primary hover:bg-primary hover:text-white hover:border-primary"
+              title="Back to normal view (Esc)"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </button>
+          )}
 
           {/* Floating Quick Map Action Buttons (right edge) */}
           <div className="absolute right-3 top-3 z-[400] flex flex-col gap-1.5">

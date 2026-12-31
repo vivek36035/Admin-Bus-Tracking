@@ -280,7 +280,7 @@ export function FleetPage() {
       </div>
 
       {/* Table */}
-      <div className="bustrack-card overflow-hidden">
+      <div className="bustrack-card overflow-hidden border-slate-300/90 bg-gradient-to-br from-blue-50/50 via-white to-slate-50/50">
         <div className="overflow-x-auto">
           {tab === 'buses' ? (
             <table className="w-full text-sm text-left">

@@ -321,8 +321,24 @@ export function AnnouncementsPage() {
             const targetBadge =
               (typeof raw.targetLabel === 'string' && raw.targetLabel) ||
               (item.tripId ? `Trip ${item.tripId.slice(0, 8)}` : 'All Parents');
+            const titleLower = (item.title || '').toLowerCase();
+            const isResolved = titleLower.includes('resolved');
+            const isTripUpdate = titleLower.includes('trip assignment') || titleLower.includes('replaced');
+            const cardColor = isResolved
+              ? 'border-l-4 border-l-emerald-500 border-emerald-300/80 bg-gradient-to-br from-emerald-100/90 via-emerald-50/70 to-white'
+              : isTripUpdate
+                ? 'border-l-4 border-l-amber-500 border-amber-300/80 bg-gradient-to-br from-amber-100/90 via-amber-50/70 to-white'
+                : 'border-l-4 border-l-teal-500 border-teal-300/80 bg-gradient-to-br from-teal-100/80 via-blue-50/60 to-white';
+            const badgeColor = isResolved
+              ? 'bg-emerald-200/70 text-emerald-900'
+              : isTripUpdate
+                ? 'bg-amber-200/70 text-amber-900'
+                : 'bg-primary-container text-primary';
             return (
-              <div key={item.id} className="bustrack-card p-4 space-y-1.5">
+              <div
+                key={item.id}
+                className={`bustrack-card-hover p-4 space-y-1.5 ${cardColor}`}
+              >
                 <div className="flex items-start justify-between gap-2">
                   <h4 className="text-sm font-bold text-ink-primary">{item.title}</h4>
                   <span className="text-[11px] text-ink-muted tabular-nums whitespace-nowrap">
@@ -331,7 +347,7 @@ export function AnnouncementsPage() {
                 </div>
                 <p className="text-sm text-ink-secondary whitespace-pre-wrap">{item.body}</p>
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-                  <span className="px-2 py-0.5 rounded-full bg-primary-container text-primary font-semibold">
+                  <span className={`px-2 py-0.5 rounded-full font-semibold ${badgeColor}`}>
                     {targetBadge}
                   </span>
                   <span className="text-ink-muted">By: {item.createdByName || 'Admin'}</span>

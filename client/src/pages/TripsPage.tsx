@@ -374,7 +374,10 @@ export function TripsPage() {
             filteredTrips.map((t) => {
               const pickupCount = t.studentPickupStatus ? Object.keys(t.studentPickupStatus).length : 0;
               return (
-                <div key={t.tripId} className="bustrack-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div
+                  key={t.tripId}
+                  className="bustrack-card-hover border-blue-200/80 bg-gradient-to-br from-blue-50/90 via-slate-50/60 to-white p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-semibold text-ink-primary">{t.busNumber}</span>

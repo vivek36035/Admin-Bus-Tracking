@@ -32,7 +32,46 @@ import type {
   TripRecord,
 } from '../types/models';
 import { downloadCsv } from '../utils/csv';
+import { reverseGeocode } from '../utils/geocoding';
 import { normalizeTimestampMs } from '../utils/routing';
+
+const placeNameCache = new Map<string, string>();
+
+function ReadableLocationLink({ lat, lng }: { lat: number; lng: number }) {
+  const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const [label, setLabel] = useState<string>(() => placeNameCache.get(key) || 'Loading location...');
+
+  useEffect(() => {
+    const cached = placeNameCache.get(key);
+    if (cached) {
+      setLabel(cached);
+      return;
+    }
+    let cancelled = false;
+    void reverseGeocode(lat, lng).then((name) => {
+      const clean = name.startsWith('Stop (') ? 'View on Google Maps' : name;
+      placeNameCache.set(key, clean);
+      if (!cancelled) setLabel(clean);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, lat, lng]);
+
+  return (
+    <a
+      href={`https://www.google.com/maps?q=${lat},${lng}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`Exact GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`}
+      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-bg border border-surface-outline text-primary hover:bg-primary-container font-medium"
+    >
+      <MapPin className="h-3.5 w-3.5 shrink-0" />
+      <span>{label}</span>
+      <ExternalLink className="h-3 w-3 shrink-0" />
+    </a>
+  );
+}
 
 type ReportType =
   | 'trips'
@@ -436,8 +475,10 @@ export function HistoryPage() {
             enrichedAlerts.map(({ alert: a, busNumber, driverName, routeName, reason, createdMs, lat, lng }) => (
               <div
                 key={a.exceptionId}
-                className={`bustrack-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                  a.status !== 'resolved' ? 'border-l-4 border-l-status-error' : ''
+                className={`bustrack-card-hover p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                  a.status !== 'resolved'
+                    ? 'border-l-4 border-l-rose-500 border-rose-300/80 bg-gradient-to-br from-rose-100/90 via-rose-50/70 to-white'
+                    : 'border-l-4 border-l-emerald-500 border-emerald-300/80 bg-gradient-to-br from-emerald-100/90 via-emerald-50/70 to-white'
                 }`}
               >
                 <div className="space-y-1.5 min-w-0">
@@ -478,16 +519,7 @@ export function HistoryPage() {
                   {/* Bus Location */}
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                     {lat !== null && lng !== null ? (
-                      <a
-                        href={`https://www.google.com/maps?q=${lat},${lng}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-bg border border-surface-outline text-primary hover:bg-primary-container font-medium tabular-nums"
-                      >
-                        <MapPin className="h-3.5 w-3.5" />
-                        {lat.toFixed(5)}, {lng.toFixed(5)}
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      <ReadableLocationLink lat={lat} lng={lng} />
                     ) : (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-bg text-ink-muted">
                         <MapPin className="h-3.5 w-3.5" />

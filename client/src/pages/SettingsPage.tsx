@@ -8,7 +8,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { MapPin, Save, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, MapPin, Save, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
@@ -45,6 +45,11 @@ export function SettingsPage() {
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [users, setUsers] = useState<UserRecord[]>([]);
   const [logs, setLogs] = useState<AuditLogRecord[]>([]);
+  const [pendingRoleChange, setPendingRoleChange] = useState<{
+    user: UserRecord;
+    newRole: UserRole;
+  } | null>(null);
+  const [savingRole, setSavingRole] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
@@ -179,18 +184,28 @@ export function SettingsPage() {
     }
   };
 
-  const handleRoleChange = async (uid: string, role: UserRole) => {
+  const requestRoleChange = (user: UserRecord, newRole: UserRole) => {
+    if (newRole === user.role) return;
+    setPendingRoleChange({ user, newRole });
+  };
+
+  const confirmRoleChange = async () => {
+    if (!pendingRoleChange) return;
+    setSavingRole(true);
     try {
-      await apiRequest(`/users/${uid}/role`, {
+      await apiRequest(`/users/${pendingRoleChange.user.uid}/role`, {
         method: 'PATCH',
-        body: JSON.stringify({ role }),
+        body: JSON.stringify({ role: pendingRoleChange.newRole }),
       });
+      setPendingRoleChange(null);
     } catch (err) {
       window.alert(
         err instanceof Error
           ? err.message
           : 'Failed to update role. Ensure the Express server is running.',
       );
+    } finally {
+      setSavingRole(false);
     }
   };
 
@@ -336,7 +351,7 @@ export function SettingsPage() {
                     <td className="px-4 py-2.5">
                       <select
                         value={u.role}
-                        onChange={(e) => void handleRoleChange(u.uid, e.target.value as UserRole)}
+                        onChange={(e) => requestRoleChange(u, e.target.value as UserRole)}
                         className="px-2.5 py-1 rounded border border-surface-outline text-xs bg-surface"
                       >
                         {ALL_ROLES.map((role) => (
@@ -396,6 +411,70 @@ export function SettingsPage() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Centered Confirm Role Change Modal */}
+      {pendingRoleChange && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/55 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-display font-bold text-ink-primary">
+                    Confirm Role Change?
+                  </h3>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    {pendingRoleChange.user.displayName} ({pendingRoleChange.user.email})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingRole}
+                onClick={() => setPendingRoleChange(null)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-control bg-amber-50 border border-amber-200 flex items-center justify-center gap-2 text-xs">
+              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-300 font-mono font-semibold text-ink-secondary">
+                {pendingRoleChange.user.role}
+              </span>
+              <span className="font-bold text-amber-700">→</span>
+              <span className="px-2 py-0.5 rounded-full bg-primary text-white font-mono font-semibold">
+                {pendingRoleChange.newRole}
+              </span>
+            </div>
+
+            <p className="text-xs text-ink-secondary">
+              Changing this user&apos;s role will update their Admin Panel and database permissions. Save this change?
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                disabled={savingRole}
+                onClick={() => setPendingRoleChange(null)}
+                className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingRole}
+                onClick={() => void confirmRoleChange()}
+                className="px-4 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {savingRole ? 'Saving...' : 'Yes, Save Role'}
+              </button>
+            </div>
           </div>
         </div>
       )}

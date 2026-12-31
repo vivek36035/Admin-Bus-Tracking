@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   Bus,
   CalendarDays,
   LayoutDashboard,
@@ -13,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
@@ -38,6 +39,8 @@ export function Layout() {
   const { staff, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const showBackButton = location.pathname !== '/dashboard';
 
   const currentTitle =
     NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))?.label || 'Dashboard';
@@ -50,7 +53,7 @@ export function Layout() {
     .toUpperCase();
 
   return (
-    <div className="h-screen overflow-hidden flex bg-[#E5E7EB]">
+    <div className="h-screen overflow-hidden flex bg-[#d2eefc]">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -163,6 +166,17 @@ export function Layout() {
             >
               <Menu className="h-5 w-5" />
             </button>
+            {showBackButton && (
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="p-2 rounded-xl text-white bg-white/10 hover:bg-white/20 border border-white/20"
+                title="Go back"
+                aria-label="Go back"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+            )}
             <div>
               <h1
                 key={currentTitle}

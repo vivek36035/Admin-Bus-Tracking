@@ -96,9 +96,9 @@ export function DashboardPage() {
       value: summary.activeBuses,
       icon: Bus,
       to: '/fleet',
-      iconStyle: 'bg-blue-100 text-[#1E3A8A]',
-      cardStyle: 'border-surface-outline bg-white',
-      valueStyle: 'text-ink-primary',
+      iconStyle: 'bg-blue-200/80 text-[#1E3A8A]',
+      cardStyle: 'border-blue-300/80 bg-gradient-to-br from-blue-100 via-blue-50/80 to-white',
+      valueStyle: 'text-[#1E3A8A]',
     },
     {
       label: 'Active Drivers',
@@ -106,9 +106,9 @@ export function DashboardPage() {
       value: summary.activeDrivers,
       icon: UserCheck,
       to: '/fleet',
-      iconStyle: 'bg-sky-100 text-sky-700',
-      cardStyle: 'border-surface-outline bg-white',
-      valueStyle: 'text-ink-primary',
+      iconStyle: 'bg-sky-200/80 text-sky-800',
+      cardStyle: 'border-sky-300/80 bg-gradient-to-br from-sky-100 via-sky-50/80 to-white',
+      valueStyle: 'text-sky-900',
     },
     {
       label: 'Active Students',
@@ -116,9 +116,9 @@ export function DashboardPage() {
       value: summary.activeStudents,
       icon: Users,
       to: '/students',
-      iconStyle: 'bg-indigo-100 text-indigo-700',
-      cardStyle: 'border-surface-outline bg-white',
-      valueStyle: 'text-ink-primary',
+      iconStyle: 'bg-indigo-200/80 text-indigo-800',
+      cardStyle: 'border-indigo-300/80 bg-gradient-to-br from-indigo-100 via-indigo-50/80 to-white',
+      valueStyle: 'text-indigo-900',
     },
     {
       label: 'Active Routes',
@@ -126,9 +126,9 @@ export function DashboardPage() {
       value: summary.activeRoutes,
       icon: Route,
       to: '/routes',
-      iconStyle: 'bg-amber-100 text-amber-700',
-      cardStyle: 'border-surface-outline bg-white',
-      valueStyle: 'text-ink-primary',
+      iconStyle: 'bg-amber-200/80 text-amber-800',
+      cardStyle: 'border-amber-300/80 bg-gradient-to-br from-amber-100 via-amber-50/80 to-white',
+      valueStyle: 'text-amber-900',
     },
     {
       label: 'Active Trips',
@@ -136,9 +136,9 @@ export function DashboardPage() {
       value: summary.activeTrips,
       icon: Radio,
       to: '/live',
-      iconStyle: 'bg-emerald-500 text-white shadow-sm shadow-emerald-500/30',
-      cardStyle: 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white',
-      valueStyle: 'text-emerald-700',
+      iconStyle: 'bg-emerald-600 text-white shadow-sm shadow-emerald-600/30',
+      cardStyle: 'border-emerald-300/90 bg-gradient-to-br from-emerald-100 via-emerald-50/80 to-white',
+      valueStyle: 'text-emerald-800',
       live: summary.activeTrips > 0,
     },
     {
@@ -149,13 +149,13 @@ export function DashboardPage() {
       to: '/history',
       iconStyle:
         summary.openAlerts > 0
-          ? 'bg-red-500 text-white shadow-sm shadow-red-500/30'
-          : 'bg-slate-100 text-ink-muted',
+          ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
+          : 'bg-slate-200 text-ink-secondary',
       cardStyle:
         summary.openAlerts > 0
-          ? 'border-red-200 bg-gradient-to-br from-red-50 to-white'
-          : 'border-surface-outline bg-white',
-      valueStyle: summary.openAlerts > 0 ? 'text-red-600' : 'text-ink-primary',
+          ? 'border-rose-300/90 bg-gradient-to-br from-rose-100 via-rose-50/80 to-white'
+          : 'border-slate-300/80 bg-gradient-to-br from-slate-100 to-white',
+      valueStyle: summary.openAlerts > 0 ? 'text-rose-700' : 'text-ink-primary',
     },
   ];
 
@@ -165,50 +165,54 @@ export function DashboardPage() {
       desc: 'Track buses in real time',
       icon: Map,
       to: '/live',
-      accent: 'bg-primary text-white',
+      accent: 'bg-primary text-white shadow-sm',
+      cardStyle: 'border-blue-300/80 bg-gradient-to-br from-blue-100/90 via-blue-50/60 to-white',
     },
     {
       label: 'Schedule Trip',
       desc: 'Assign routes & drivers',
       icon: CalendarPlus,
       to: '/trips',
-      accent: 'bg-accent text-[#172554]',
+      accent: 'bg-accent text-[#172554] shadow-sm',
+      cardStyle: 'border-amber-300/80 bg-gradient-to-br from-amber-100/90 via-amber-50/60 to-white',
     },
     {
       label: 'Alerts & Reports',
       desc: 'View delays & export PDF',
       icon: AlertTriangle,
       to: '/history',
-      accent: 'bg-rose-500 text-white',
+      accent: 'bg-rose-600 text-white shadow-sm',
+      cardStyle: 'border-rose-300/80 bg-gradient-to-br from-rose-100/90 via-rose-50/60 to-white',
     },
     {
       label: 'Announcements',
       desc: 'Message all parents',
       icon: Megaphone,
       to: '/announcements',
-      accent: 'bg-teal-600 text-white',
+      accent: 'bg-teal-600 text-white shadow-sm',
+      cardStyle: 'border-teal-300/80 bg-gradient-to-br from-teal-100/90 via-teal-50/60 to-white',
     },
   ];
 
   return (
     <div className="space-y-6">
-      {/* Indigo Hero Welcome Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#172E6E] via-[#1E3A8A] to-[#2549B0] text-white p-6 shadow-lg shadow-blue-950/15">
-        <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-amber-400/20 blur-2xl" />
+      {/* Clean Deep Indigo Hero Banner */}
+      <div className="stagger-item relative overflow-hidden rounded-2xl bg-[#1E3A8A] border border-[#172E6E] text-white p-6 shadow-md">
+        <div className="pointer-events-none absolute -right-14 -top-14 h-52 w-52 rounded-full bg-amber-400/15 blur-3xl" />
         <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h2 className="text-2xl font-display font-bold tracking-tight">
               Welcome back, {staff?.displayName}
             </h2>
             <p className="text-sm text-blue-100/85 mt-1">
-              Real-time control center for your school transport fleet
+              Real-time overview of buses, drivers, students, and active routes
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => navigate('/live')}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-accent hover:bg-amber-400 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-amber-500/30 text-[#172554] text-sm font-bold shadow-md transition-all self-start sm:self-center shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-accent hover:bg-amber-400 hover:-translate-y-0.5 hover:scale-[1.04] hover:shadow-lg hover:shadow-amber-500/25 text-[#172554] text-sm font-bold shadow-sm transition-all duration-200 self-start sm:self-center shrink-0"
           >
             <Map className="h-4 w-4" />
             Open Live Map
@@ -216,14 +220,14 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* 2x3 Clickable KPI Grid */}
+      {/* 2x3 Clickable KPI Grid with Skeleton Loading & Staggered Entrance */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {kpiCards.map(({ label, hint, value, icon: Icon, to, iconStyle, cardStyle, valueStyle, live }) => (
+        {kpiCards.map(({ label, hint, value, icon: Icon, to, iconStyle, cardStyle, valueStyle, live }, idx) => (
           <button
             key={label}
             type="button"
             onClick={() => navigate(to)}
-            className={`bustrack-card-hover ${cardStyle} p-5 text-left group`}
+            className={`bustrack-card-hover hover:scale-[1.03] hover:-translate-y-1 transition-all duration-200 stagger-item stagger-${idx + 1} ${cardStyle} p-5 text-left group`}
           >
             <div className="flex items-start justify-between">
               <div className={`h-11 w-11 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3 ${iconStyle}`}>
@@ -239,9 +243,13 @@ export function DashboardPage() {
                 <ArrowRight className="h-4 w-4 text-ink-muted opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
               </div>
             </div>
-            <p className={`mt-4 text-3xl font-display font-extrabold tabular-nums ${valueStyle}`}>
-              {loading ? '—' : value}
-            </p>
+            {loading ? (
+              <div className="mt-4 h-9 w-16 skeleton" />
+            ) : (
+              <p className={`mt-4 text-3xl font-display font-extrabold tabular-nums ${valueStyle}`}>
+                {value}
+              </p>
+            )}
             <div className="mt-1 flex items-center justify-between">
               <p className="text-sm font-semibold text-ink-primary">{label}</p>
               <p className="text-[11px] font-medium text-ink-muted">{hint}</p>
@@ -252,16 +260,16 @@ export function DashboardPage() {
 
       {/* Quick Actions */}
       <div>
-        <h3 className="text-sm font-display font-bold text-ink-primary uppercase tracking-wider mb-3">
+        <h3 className="text-xs font-display font-bold text-ink-secondary uppercase tracking-widest mb-3">
           Quick Actions
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {quickActions.map(({ label, desc, icon: Icon, to, accent }) => (
+          {quickActions.map(({ label, desc, icon: Icon, to, accent, cardStyle }, idx) => (
             <button
               key={label}
               type="button"
               onClick={() => navigate(to)}
-              className="bustrack-card-hover p-4 flex items-center gap-3.5 text-left group"
+              className={`bustrack-card-hover hover:scale-[1.03] hover:-translate-y-1 transition-all duration-200 stagger-item stagger-${idx + 1} ${cardStyle} p-4 flex items-center gap-3.5 text-left group`}
             >
               <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 ${accent}`}>
                 <Icon className="h-5 w-5" />
