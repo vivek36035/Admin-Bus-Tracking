@@ -4,6 +4,7 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { AnnouncementsPage } from './pages/AnnouncementsPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { FeesPage } from './pages/FeesPage';
 import { FleetPage } from './pages/FleetPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { LiveFleetPage } from './pages/LiveFleetPage';
@@ -27,6 +28,7 @@ export function App() {
               <Route path="/trips" element={<TripsPage />} />
               <Route path="/fleet" element={<FleetPage />} />
               <Route path="/students" element={<StudentsPage />} />
+              <Route path="/fees" element={<FeesPage />} />
               <Route path="/routes" element={<RoutesPage />} />
               <Route path="/history" element={<HistoryPage />} />
               <Route path="/announcements" element={<AnnouncementsPage />} />

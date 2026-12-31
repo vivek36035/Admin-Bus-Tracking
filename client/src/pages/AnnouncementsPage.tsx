@@ -26,7 +26,8 @@ type AudienceTarget =
   | 'everyone'
   | 'route_parents'
   | 'trip'
-  | 'driver';
+  | 'driver'
+  | 'pending_fees';
 
 const TARGET_LABELS: Record<AudienceTarget, string> = {
   all_parents: 'All Parents',
@@ -35,6 +36,7 @@ const TARGET_LABELS: Record<AudienceTarget, string> = {
   route_parents: 'Parents of Specific Route',
   trip: 'Specific Trip (Parents + Driver)',
   driver: 'Specific Driver',
+  pending_fees: 'Parents with Pending Bus Fees',
 };
 
 export function AnnouncementsPage() {
@@ -53,6 +55,7 @@ export function AnnouncementsPage() {
   const [routes, setRoutes] = useState<RouteRecord[]>([]);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [history, setHistory] = useState<NotificationRecord[]>([]);
+  const [pendingFeeCount, setPendingFeeCount] = useState<number>(0);
 
   useEffect(() => {
     if (!db || !staff) return;
@@ -96,11 +99,23 @@ export function AnnouncementsPage() {
         setHistory(docs);
       },
     );
+    const u5 = onSnapshot(
+      query(
+        collection(db, 'studentFees'),
+        where('schoolId', '==', s),
+        where('remainingAmount', '>', 0),
+      ),
+      (snap) => {
+        setPendingFeeCount(snap.size);
+      },
+      () => setPendingFeeCount(0),
+    );
     return () => {
       u1();
       u2();
       u3();
       u4();
+      u5();
     };
   }, [staff]);
 
@@ -212,8 +227,30 @@ export function AnnouncementsPage() {
             <option value="route_parents">Parents of Specific Route</option>
             <option value="trip">Specific Trip (Parents + Driver)</option>
             <option value="driver">Specific Driver</option>
+            <option value="pending_fees">Parents with Pending Bus Fees</option>
           </select>
         </div>
+
+        {target === 'pending_fees' && (
+          <div className="p-3 rounded-control bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center justify-between gap-2">
+            <span>
+              Sends <strong>only</strong> to parents whose student&apos;s bus fees are still remaining (excludes fully paid parents).
+              {pendingFeeCount > 0 ? ` (${pendingFeeCount} student(s) due)` : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setTitle('Bus Fee Payment Reminder');
+                setBody(
+                  "Dear Parent, your child's school bus fee payment is pending. Please clear the remaining balance at the earliest. Thank you.",
+                );
+              }}
+              className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold shrink-0"
+            >
+              Fill Message
+            </button>
+          </div>
+        )}
 
         {target === 'route_parents' && (
           <div>

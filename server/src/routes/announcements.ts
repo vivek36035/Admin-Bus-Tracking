@@ -12,7 +12,8 @@ type AnnouncementTarget =
   | 'everyone'
   | 'route_parents'
   | 'trip'
-  | 'driver';
+  | 'driver'
+  | 'pending_fees';
 
 router.post(
   '/',
@@ -117,6 +118,50 @@ router.post(
           : (await db.collection('drivers').doc(driverId.trim()).get()).data();
         const dName = driverProfile?.displayName || driverProfile?.name || driverId.trim();
         targetLabel = `Driver: ${dName}`;
+      }
+
+      if (normalizedTarget === 'pending_fees') {
+        const [feesSnap, studentsSnap] = await Promise.all([
+          db
+            .collection('studentFees')
+            .where('schoolId', '==', schoolId)
+            .get(),
+          db
+            .collection('students')
+            .where('schoolId', '==', schoolId)
+            .where('active', '==', true)
+            .get(),
+        ]);
+
+        const feeByStudent = new Map<string, Record<string, unknown>>();
+        feesSnap.docs.forEach((d) => {
+          feeByStudent.set(d.id, d.data() ?? {});
+        });
+
+        let pendingStudentCount = 0;
+        studentsSnap.docs.forEach((d) => {
+          const fee = feeByStudent.get(d.id);
+          // Skip students whose fees are already fully paid
+          if (fee) {
+            const total = Number(fee.totalFee) || 0;
+            const paid = Number(fee.paidAmount) || 0;
+            const remaining = Math.max(0, total - paid);
+            if (fee.status === 'paid' || remaining <= 0) {
+              return;
+            }
+          } else {
+            // Only include students with a saved pending fee balance (never include fully paid)
+            return;
+          }
+          pendingStudentCount += 1;
+          const gIds = d.data().guardianIds;
+          if (Array.isArray(gIds)) {
+            gIds.forEach((uid) => {
+              if (typeof uid === 'string' && uid) recipientSet.add(uid);
+            });
+          }
+        });
+        targetLabel = `Parents with Pending Fees (${pendingStudentCount} student(s))`;
       }
 
       const recipientUids = Array.from(recipientSet);

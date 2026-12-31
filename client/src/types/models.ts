@@ -191,3 +191,29 @@ export interface AuditLogRecord {
   summary: string;
   createdAt?: unknown;
 }
+
+export type FeePaymentMethod = 'cash' | 'upi' | 'bank' | 'card';
+export type FeeStatus = 'paid' | 'partial' | 'unpaid';
+
+export interface FeePaymentEntry {
+  id: string;
+  amount: number;
+  date: string;
+  method: FeePaymentMethod;
+  transactionId?: string;
+  note?: string;
+  recordedBy?: string;
+  recordedAt?: string;
+}
+
+export interface StudentFeeRecord {
+  studentId: string;
+  schoolId: string;
+  totalFee: number;
+  paidAmount: number;
+  remainingAmount: number;
+  dueDate?: string;
+  status: FeeStatus;
+  payments: FeePaymentEntry[];
+  updatedAt?: unknown;
+}
