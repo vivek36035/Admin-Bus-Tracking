@@ -44,6 +44,10 @@ export function FleetPage() {
   });
 
   const [saving, setSaving] = useState(false);
+  const [busInitialSnapshot, setBusInitialSnapshot] = useState('');
+  const [unsavedBusPromptOpen, setUnsavedBusPromptOpen] = useState(false);
+  const [driverInitialSnapshot, setDriverInitialSnapshot] = useState('');
+  const [unsavedDriverPromptOpen, setUnsavedDriverPromptOpen] = useState(false);
 
   useEffect(() => {
     if (!db || !staff) return;
@@ -95,25 +99,41 @@ export function FleetPage() {
   }, [drivers, search]);
 
   const openAddBus = () => {
+    const initial = { registrationNumber: '', model: '', capacity: '40', notes: '', active: true };
     setEditingBus(null);
-    setBusForm({ registrationNumber: '', model: '', capacity: '40', notes: '', active: true });
+    setBusForm(initial);
+    setBusInitialSnapshot(JSON.stringify(initial));
+    setUnsavedBusPromptOpen(false);
     setBusModalOpen(true);
   };
 
   const openEditBus = (bus: BusRecord) => {
-    setEditingBus(bus);
-    setBusForm({
+    const initial = {
       registrationNumber: bus.registrationNumber || '',
       model: bus.model || '',
       capacity: String(bus.capacity ?? 40),
       notes: bus.notes || '',
       active: bus.active !== false,
-    });
+    };
+    setEditingBus(bus);
+    setBusForm(initial);
+    setBusInitialSnapshot(JSON.stringify(initial));
+    setUnsavedBusPromptOpen(false);
     setBusModalOpen(true);
   };
 
-  const handleSaveBus = async (e: FormEvent) => {
-    e.preventDefault();
+  const hasUnsavedBusChanges =
+    busModalOpen && busInitialSnapshot !== '' && JSON.stringify(busForm) !== busInitialSnapshot;
+
+  const requestCloseBusModal = () => {
+    if (hasUnsavedBusChanges) {
+      setUnsavedBusPromptOpen(true);
+      return;
+    }
+    setBusModalOpen(false);
+  };
+
+  const saveBusChanges = async () => {
     if (!db || !staff || !busForm.registrationNumber.trim()) return;
     setSaving(true);
     try {
@@ -143,10 +163,16 @@ export function FleetPage() {
           createdAt: serverTimestamp(),
         });
       }
+      setUnsavedBusPromptOpen(false);
       setBusModalOpen(false);
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveBus = async (e: FormEvent) => {
+    e.preventDefault();
+    await saveBusChanges();
   };
 
   const handleToggleBus = async (bus: BusRecord) => {
@@ -163,21 +189,40 @@ export function FleetPage() {
   };
 
   const openAddDriver = () => {
+    const initial = { name: '', email: '', phone: '', licenseNumber: '', active: true };
     setEditingDriver(null);
-    setDriverForm({ name: '', email: '', phone: '', licenseNumber: '', active: true });
+    setDriverForm(initial);
+    setDriverInitialSnapshot(JSON.stringify(initial));
+    setUnsavedDriverPromptOpen(false);
     setDriverModalOpen(true);
   };
 
   const openEditDriver = (driver: DriverRecord) => {
-    setEditingDriver(driver);
-    setDriverForm({
+    const initial = {
       name: driver.name || '',
       email: driver.email || '',
       phone: driver.phone || '',
       licenseNumber: driver.licenseNumber || '',
       active: driver.active !== false,
-    });
+    };
+    setEditingDriver(driver);
+    setDriverForm(initial);
+    setDriverInitialSnapshot(JSON.stringify(initial));
+    setUnsavedDriverPromptOpen(false);
     setDriverModalOpen(true);
+  };
+
+  const hasUnsavedDriverChanges =
+    driverModalOpen &&
+    driverInitialSnapshot !== '' &&
+    JSON.stringify(driverForm) !== driverInitialSnapshot;
+
+  const requestCloseDriverModal = () => {
+    if (hasUnsavedDriverChanges) {
+      setUnsavedDriverPromptOpen(true);
+      return;
+    }
+    setDriverModalOpen(false);
   };
 
   const handleSaveDriver = async (e: FormEvent) => {
@@ -414,13 +459,18 @@ export function FleetPage() {
 
       {/* Bus Modal */}
       {busModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/40 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/40 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) requestCloseBusModal();
+          }}
+        >
           <form onSubmit={handleSaveBus} className="bustrack-card w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-display font-bold">
                 {editingBus ? 'Edit Bus' : 'Add New Bus'}
               </h3>
-              <button type="button" onClick={() => setBusModalOpen(false)} className="p-1 rounded-lg hover:bg-surface-bg">
+              <button type="button" onClick={requestCloseBusModal} className="p-1 rounded-lg hover:bg-surface-bg">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -473,7 +523,7 @@ export function FleetPage() {
               Active in fleet
             </label>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setBusModalOpen(false)} className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold">
+              <button type="button" onClick={requestCloseBusModal} className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold">
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="px-4 py-2 rounded-control bg-primary text-white text-xs font-semibold disabled:opacity-50">
@@ -486,13 +536,18 @@ export function FleetPage() {
 
       {/* Driver Modal */}
       {driverModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/40 p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink-primary/40 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) requestCloseDriverModal();
+          }}
+        >
           <form onSubmit={handleSaveDriver} className="bustrack-card w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-display font-bold">
                 {editingDriver ? 'Edit Driver' : 'Add New Driver'}
               </h3>
-              <button type="button" onClick={() => setDriverModalOpen(false)} className="p-1 rounded-lg hover:bg-surface-bg">
+              <button type="button" onClick={requestCloseDriverModal} className="p-1 rounded-lg hover:bg-surface-bg">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -542,7 +597,7 @@ export function FleetPage() {
               Active driver
             </label>
             <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setDriverModalOpen(false)} className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold">
+              <button type="button" onClick={requestCloseDriverModal} className="px-4 py-2 rounded-control border border-surface-outline text-xs font-semibold">
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="px-4 py-2 rounded-control bg-primary text-white text-xs font-semibold disabled:opacity-50">
@@ -550,6 +605,102 @@ export function FleetPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Unsaved Bus Changes Warning Modal */}
+      {unsavedBusPromptOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-display font-bold text-ink-primary">
+                  Unsaved Bus Changes
+                </h3>
+                <p className="text-xs text-ink-secondary mt-1">
+                  You entered bus details without saving. Would you like to save before closing?
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnsavedBusPromptOpen(false)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                onClick={() => setUnsavedBusPromptOpen(false)}
+                className="px-3.5 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnsavedBusPromptOpen(false);
+                  setBusModalOpen(false);
+                }}
+                className="px-3.5 py-2 rounded-control border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-status-error"
+              >
+                Close Without Saving
+              </button>
+              <button
+                type="button"
+                disabled={saving || !busForm.registrationNumber.trim()}
+                onClick={() => void saveBusChanges()}
+                className="px-3.5 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {saving ? 'Saving...' : 'Save Bus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unsaved Driver Changes Warning Modal */}
+      {unsavedDriverPromptOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-display font-bold text-ink-primary">
+                  Unsaved Driver Changes
+                </h3>
+                <p className="text-xs text-ink-secondary mt-1">
+                  You entered driver details without saving. Are you sure you want to close?
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUnsavedDriverPromptOpen(false)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                onClick={() => setUnsavedDriverPromptOpen(false)}
+                className="px-3.5 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnsavedDriverPromptOpen(false);
+                  setDriverModalOpen(false);
+                }}
+                className="px-3.5 py-2 rounded-control border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-status-error"
+              >
+                Close Without Saving
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
