@@ -815,7 +815,7 @@ export function LiveFleetPage() {
             {dataError && <div className="text-red-400">error: {dataError}</div>}
           </div>
         )}
-        <div className={`relative w-full bg-slate-100 ${isFullscreen ? 'flex-1 min-h-0' : 'h-[380px] sm:h-[460px] lg:h-[540px]'}`}>
+        <div className={`relative w-full bg-slate-100 ${isFullscreen ? 'flex-1 min-h-0' : 'h-[280px] sm:h-[340px] lg:h-[380px]'}`}>
           <div ref={mapContainerRef} className="h-full w-full z-0" />
 
           {/* Floating Back button when in Fullscreen */}
@@ -892,7 +892,7 @@ export function LiveFleetPage() {
       </div>
 
       {/* Active Trips Side Panel */}
-      <div className={`xl:col-span-4 bustrack-card flex flex-col ${isFullscreen ? 'min-h-0' : 'max-h-[600px]'}`}>
+      <div className={`xl:col-span-4 bustrack-card flex flex-col ${isFullscreen ? 'min-h-0' : 'max-h-[440px]'}`}>
         <div className="p-4 border-b border-surface-outline space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
