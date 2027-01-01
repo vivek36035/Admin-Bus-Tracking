@@ -183,26 +183,40 @@ router.post(
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      // Optional server-side OneSignal push notification (keys never exposed to client!)
+      // Server-side OneSignal push notification (keys never exposed to client!)
       let pushDispatched = false;
+      let pushError: string | null = null;
       if (env.oneSignalAppId && env.oneSignalRestApiKey && recipientUids.length > 0) {
         try {
-          const pushRes = await fetch('https://onesignal.com/api/v1/notifications', {
+          const isV2Key = env.oneSignalRestApiKey.startsWith('os_v2_');
+          const pushRes = await fetch('https://api.onesignal.com/notifications', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              Authorization: `Basic ${env.oneSignalRestApiKey}`,
+              Authorization: `${isV2Key ? 'Key' : 'Basic'} ${env.oneSignalRestApiKey}`,
             },
             body: JSON.stringify({
               app_id: env.oneSignalAppId,
-              include_external_user_ids: recipientUids,
+              target_channel: 'push',
+              include_aliases: {
+                external_id: recipientUids,
+              },
               headings: { en: title.trim() },
               contents: { en: body.trim() },
+              priority: 10,
+              android_visibility: 1,
             }),
           });
-          pushDispatched = pushRes.ok;
+          if (pushRes.ok) {
+            pushDispatched = true;
+          } else {
+            const errBody = await pushRes.text().catch(() => '');
+            pushError = `OneSignal HTTP ${pushRes.status}: ${errBody}`;
+            console.warn('[announcements] OneSignal push rejected:', pushError);
+          }
         } catch (pushErr) {
-          console.warn('[announcements] OneSignal push failed:', pushErr);
+          pushError = pushErr instanceof Error ? pushErr.message : 'OneSignal request failed';
+          console.warn('[announcements] OneSignal push failed:', pushError);
         }
       }
 
@@ -211,7 +225,7 @@ router.post(
         action: 'announcement_sent',
         targetType: 'notification',
         targetId: ref.id,
-        summary: `Sent announcement "${title.trim()}" to ${targetLabel} (${recipientUids.length} recipient(s))`,
+        summary: `Sent announcement "${title.trim()}" to ${targetLabel} (${recipientUids.length} recipient(s), push=${pushDispatched})`,
       });
 
       res.status(201).json({
@@ -219,6 +233,7 @@ router.post(
         targetLabel,
         recipientCount: recipientUids.length,
         pushDispatched,
+        ...(pushError ? { pushError } : {}),
       });
     } catch (err) {
       console.error('[announcements POST]', err);
