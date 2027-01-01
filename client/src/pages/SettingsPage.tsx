@@ -8,7 +8,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { AlertTriangle, MapPin, Save, ShieldCheck, X } from 'lucide-react';
+import { AlertTriangle, Lock, MapPin, Save, ShieldCheck, Unlock, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
@@ -50,6 +50,18 @@ export function SettingsPage() {
     newRole: UserRole;
   } | null>(null);
   const [savingRole, setSavingRole] = useState(false);
+  const [isEditingLocation, setIsEditingLocation] = useState(false);
+  const isEditingLocationRef = useRef(false);
+  const [pendingLocation, setPendingLocation] = useState<{
+    lat: number;
+    lng: number;
+    name: string;
+  } | null>(null);
+  const [savingLocation, setSavingLocation] = useState(false);
+
+  useEffect(() => {
+    isEditingLocationRef.current = isEditingLocation;
+  }, [isEditingLocation]);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
@@ -125,16 +137,17 @@ export function SettingsPage() {
       L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: cfg.maxZoom }).addTo(map);
       markerRef.current = L.marker([form.schoolLat, form.schoolLng]).addTo(map);
       map.on('click', async (ev: any) => {
+        // Locked in View-Only mode by default — prevent accidental location changes
+        if (!isEditingLocationRef.current) return;
         const lat = Number(ev.latlng.lat);
         const lng = Number(ev.latlng.lng);
-        markerRef.current?.setLatLng([lat, lng]);
+        setPendingLocation({ lat, lng, name: 'Loading place name...' });
         const name = await reverseGeocode(lat, lng);
-        setForm((prev) => ({
-          ...prev,
-          schoolLat: lat,
-          schoolLng: lng,
-          schoolLocationName: name,
-        }));
+        setPendingLocation((prev) =>
+          prev && prev.lat === lat && prev.lng === lng && prev.name === 'Loading place name...'
+            ? { ...prev, name }
+            : prev,
+        );
       });
       mapRef.current = map;
     }
@@ -152,7 +165,39 @@ export function SettingsPage() {
     if (markerRef.current) {
       markerRef.current.setLatLng([form.schoolLat, form.schoolLng]);
     }
-  }, [form.schoolLat, form.schoolLng]);
+    if (mapRef.current && !isEditingLocation) {
+      mapRef.current.panTo([form.schoolLat, form.schoolLng], { animate: true });
+    }
+  }, [form.schoolLat, form.schoolLng, isEditingLocation]);
+
+  const confirmSchoolLocationChange = async () => {
+    if (!pendingLocation || !db || !staff) return;
+    setSavingLocation(true);
+    try {
+      await setDoc(
+        doc(db, 'schools', staff.schoolId),
+        {
+          schoolLat: pendingLocation.lat,
+          schoolLng: pendingLocation.lng,
+          schoolLocationName: pendingLocation.name,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+      setForm((prev) => ({
+        ...prev,
+        schoolLat: pendingLocation.lat,
+        schoolLng: pendingLocation.lng,
+        schoolLocationName: pendingLocation.name,
+      }));
+      markerRef.current?.setLatLng([pendingLocation.lat, pendingLocation.lng]);
+      setPendingLocation(null);
+      setIsEditingLocation(false);
+      setSavedMsg('School location updated.');
+    } finally {
+      setSavingLocation(false);
+    }
+  };
 
   const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault();
@@ -305,15 +350,50 @@ export function SettingsPage() {
           </button>
         </form>
 
-        {/* Interactive School Location Picker */}
+        {/* Interactive School Location Picker (Locked View-Only by default) */}
         <div className="xl:col-span-6 bustrack-card p-5 space-y-3">
-          <div className="flex items-center gap-2">
-            <MapPin className="h-4 w-4 text-primary" />
-            <h2 className="text-base font-display font-bold text-ink-primary">
-              School Location Picker
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MapPin className="h-4 w-4 text-primary" />
+              <h2 className="text-base font-display font-bold text-ink-primary">
+                School Location
+              </h2>
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                  isEditingLocation
+                    ? 'bg-amber-100 text-amber-800'
+                    : 'bg-slate-100 text-ink-secondary'
+                }`}
+              >
+                {isEditingLocation ? <Unlock className="h-3 w-3" /> : <Lock className="h-3 w-3" />}
+                {isEditingLocation ? 'Edit Mode' : 'View Only'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingLocation(null);
+                setIsEditingLocation((prev) => !prev);
+              }}
+              className={`px-3 py-1.5 rounded-control text-xs font-semibold border transition-colors ${
+                isEditingLocation
+                  ? 'border-surface-outline bg-surface hover:bg-surface-bg text-ink-secondary'
+                  : 'border-primary bg-primary hover:bg-primary-hover text-white'
+              }`}
+            >
+              {isEditingLocation ? 'Cancel Change' : 'Change Location'}
+            </button>
           </div>
-          <div className="h-72 rounded-control border border-surface-outline overflow-hidden bg-slate-100">
+          {isEditingLocation && (
+            <div className="px-3 py-2 rounded-control bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
+              Click anywhere on the map to choose a new school location. You will be asked to confirm before saving.
+            </div>
+          )}
+          <div
+            className={`h-72 rounded-control border overflow-hidden bg-slate-100 ${
+              isEditingLocation ? 'border-amber-400 ring-2 ring-amber-200 cursor-crosshair' : 'border-surface-outline'
+            }`}
+          >
             <div ref={mapContainerRef} className="h-full w-full" />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
@@ -473,6 +553,80 @@ export function SettingsPage() {
                 className="px-4 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50"
               >
                 {savingRole ? 'Saving...' : 'Yes, Save Role'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Centered Confirm Change School Location Modal */}
+      {pendingLocation && (
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/55 backdrop-blur-[1px] p-4">
+          <div className="bustrack-card w-full max-w-md p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-display font-bold text-ink-primary">
+                    Change School Location?
+                  </h3>
+                  <p className="text-xs text-ink-secondary mt-0.5">
+                    This updates the school pin across Live Map and Routes.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={savingLocation}
+                onClick={() => setPendingLocation(null)}
+                className="p-1 rounded-lg text-ink-muted hover:bg-surface-bg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-control bg-amber-50 border border-amber-200 space-y-2 text-xs">
+              <div>
+                <span className="font-semibold text-ink-muted">Current: </span>
+                <span className="font-medium text-ink-primary">{form.schoolLocationName}</span>
+              </div>
+              <div>
+                <span className="font-semibold text-primary">New: </span>
+                <span className="font-bold text-primary">{pendingLocation.name}</span>
+                <p className="text-[11px] font-mono text-ink-muted tabular-nums mt-0.5">
+                  {pendingLocation.lat.toFixed(5)}, {pendingLocation.lng.toFixed(5)}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-surface-outline">
+              <button
+                type="button"
+                disabled={savingLocation}
+                onClick={() => setPendingLocation(null)}
+                className="px-3.5 py-2 rounded-control border border-surface-outline text-xs font-semibold text-ink-secondary hover:bg-surface-bg"
+              >
+                Keep Editing
+              </button>
+              <button
+                type="button"
+                disabled={savingLocation}
+                onClick={() => {
+                  setPendingLocation(null);
+                  setIsEditingLocation(false);
+                }}
+                className="px-3.5 py-2 rounded-control border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-status-error"
+              >
+                Close Without Saving
+              </button>
+              <button
+                type="button"
+                disabled={savingLocation || pendingLocation.name === 'Loading place name...'}
+                onClick={() => void confirmSchoolLocationChange()}
+                className="px-3.5 py-2 rounded-control bg-primary hover:bg-primary-hover text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {savingLocation ? 'Saving...' : 'Yes, Change Location'}
               </button>
             </div>
           </div>

@@ -16,6 +16,7 @@ import {
   Eye,
   EyeOff,
   Layers,
+  MapPin,
   Maximize2,
   Minimize2,
   Minus,
@@ -33,14 +34,89 @@ import { db, rtdb } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import type { LiveLocation, RouteRecord, SchoolConfig, TripRecord } from '../types/models';
 import { escapeHtml, loadLeaflet, MAP_TILE_LAYERS, type LeafletLib, type MapLayerKey } from '../utils/leaflet';
+import { reverseGeocode } from '../utils/geocoding';
 import {
+  distanceKm,
   fetchOsrmPolyline,
+  formatKm,
   formatRelativeTime,
   isLocationStale,
   mergeLiveLocation,
 } from '../utils/routing';
 
 const DEFAULT_CENTER: [number, number] = [18.5204, 73.8567]; // Pune fallback
+
+const livePlaceCache = new Map<string, string>();
+
+function LivePlaceLabel({ lat, lng }: { lat: number; lng: number }) {
+  // Round to 3 decimals (~110m) so we don't spam Nominatim on tiny GPS jitter
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  const [name, setName] = useState<string>(() => livePlaceCache.get(key) || 'Locating...');
+
+  useEffect(() => {
+    const cached = livePlaceCache.get(key);
+    if (cached) {
+      setName(cached);
+      return;
+    }
+    let cancelled = false;
+    void reverseGeocode(lat, lng).then((res) => {
+      const clean = res.startsWith('Stop (') ? 'On Route' : res;
+      livePlaceCache.set(key, clean);
+      if (!cancelled) setName(clean);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, lat, lng]);
+
+  return (
+    <span className="truncate" title={`GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`}>
+      {name}
+    </span>
+  );
+}
+
+function getNearestStopInfo(
+  location: LiveLocation,
+  stops: Array<{ name: string; order: number; lat: number; lng: number; geofenceRadiusMeters?: number }>,
+  defaultRadiusMeters: number,
+): {
+  stopName: string;
+  distKm: number;
+  atStop: boolean;
+  nextStopName: string | null;
+  nextStopDistKm: number | null;
+} | null {
+  const valid = stops
+    .filter((s) => typeof s.lat === 'number' && typeof s.lng === 'number')
+    .sort((a, b) => a.order - b.order);
+  if (valid.length === 0) return null;
+
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  valid.forEach((s, idx) => {
+    const d = distanceKm(location.lat, location.lng, s.lat, s.lng);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = idx;
+    }
+  });
+  const nearest = valid[bestIdx];
+  const radiusKm = (nearest.geofenceRadiusMeters ?? defaultRadiusMeters) / 1000;
+  const atStop = bestDist <= Math.max(radiusKm, 0.25);
+  const nextStop = bestIdx + 1 < valid.length ? valid[bestIdx + 1] : null;
+  const nextStopDistKm = nextStop
+    ? distanceKm(location.lat, location.lng, nextStop.lat, nextStop.lng)
+    : null;
+  return {
+    stopName: nearest.name,
+    distKm: bestDist,
+    atStop,
+    nextStopName: nextStop ? nextStop.name : null,
+    nextStopDistKm,
+  };
+}
 
 export function LiveFleetPage() {
   const { staff } = useAuth();
@@ -996,11 +1072,55 @@ export function LiveFleetPage() {
                       <p className="text-xs text-ink-secondary truncate">
                         Driver: {trip.driverName}
                       </p>
-                      <p className="mt-1 text-[11px] text-ink-muted tabular-nums">
-                        {location
-                          ? `${formatRelativeTime(location.timestamp)} · ${location.lat.toFixed(4)}, ${location.lng.toFixed(4)}${typeof location.speed === 'number' ? ` · ${Math.round(location.speed * 3.6)} km/h` : ''}`
-                          : 'No GPS signal received yet'}
-                      </p>
+                      {location ? (
+                        <div className="mt-1.5 space-y-1 text-[11px]">
+                          <div className="flex items-center gap-1 text-ink-primary font-medium min-w-0">
+                            <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+                            <LivePlaceLabel lat={location.lat} lng={location.lng} />
+                          </div>
+                          {(() => {
+                            const routeObj = routes.find((r) => r.routeId === trip.routeId);
+                            const stops =
+                              trip.stopsSnapshot && trip.stopsSnapshot.length > 0
+                                ? trip.stopsSnapshot
+                                : routeObj?.stops || [];
+                            const info = getNearestStopInfo(
+                              location,
+                              stops,
+                              schoolConfig.defaultGeofenceRadiusMeters,
+                            );
+                            if (!info) return null;
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                    info.atStop
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-blue-100 text-[#1E3A8A]'
+                                  }`}
+                                >
+                                  {info.atStop
+                                    ? `At stop: ${info.stopName}`
+                                    : `Near: ${info.stopName} (${formatKm(info.distKm)})`}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-900">
+                                  {info.nextStopName
+                                    ? `Next: ${info.nextStopName}${info.nextStopDistKm !== null ? ` (${formatKm(info.nextStopDistKm)})` : ''}`
+                                    : 'Final Stop'}
+                                </span>
+                              </div>
+                            );
+                          })()}
+                          <p className="text-ink-muted tabular-nums">
+                            {formatRelativeTime(location.timestamp)}
+                            {typeof location.speed === 'number'
+                              ? ` · ${Math.round(location.speed * 3.6)} km/h`
+                              : ''}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-ink-muted">No GPS signal received yet</p>
+                      )}
                     </div>
                   </div>
 
