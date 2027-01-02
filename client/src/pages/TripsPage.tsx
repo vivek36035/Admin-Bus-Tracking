@@ -179,6 +179,11 @@ export function TripsPage() {
         dates.push(formatDateYmd(d));
       }
 
+      if (dates.length === 0) {
+        window.alert('No valid dates matched your selection (check Skip Sundays / Custom Weekdays).');
+        return;
+      }
+
       const directions: TripDirection[] =
         form.direction === 'both' ? ['morning_pickup', 'afternoon_dropoff'] : [form.direction];
 
@@ -221,6 +226,8 @@ export function TripsPage() {
 
       await batch.commit();
       setCreateOpen(false);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to schedule trips.');
     } finally {
       setSaving(false);
     }
@@ -243,25 +250,39 @@ export function TripsPage() {
       return;
     }
     if (!window.confirm(`Remove ${dupes.length} duplicate scheduled trip(s)?`)) return;
-    const batch = writeBatch(db);
-    dupes.forEach((d) => batch.delete(doc(db!, 'trips', d.tripId)));
-    await batch.commit();
+    try {
+      for (let i = 0; i < dupes.length; i += 400) {
+        const batch = writeBatch(db);
+        dupes.slice(i, i + 400).forEach((d) => batch.delete(doc(db!, 'trips', d.tripId)));
+        await batch.commit();
+      }
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to remove duplicate trips.');
+    }
   };
 
   const handleCancelTrip = async (t: TripRecord) => {
     if (!db) return;
     const reason = window.prompt(`Reason for cancelling ${t.busNumber} (${t.routeName}):`);
     if (!reason?.trim()) return;
-    await updateDoc(doc(db, 'trips', t.tripId), {
-      status: 'cancelled',
-      cancelledReason: reason.trim(),
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await updateDoc(doc(db, 'trips', t.tripId), {
+        status: 'cancelled',
+        cancelledReason: reason.trim(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to cancel trip.');
+    }
   };
 
   const handleDeleteTrip = async (t: TripRecord) => {
     if (!db || !window.confirm(`Delete trip ${t.date} — ${t.routeName}?`)) return;
-    await deleteDoc(doc(db, 'trips', t.tripId));
+    try {
+      await deleteDoc(doc(db, 'trips', t.tripId));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to delete trip.');
+    }
   };
 
   const handleExportCsv = () => {
@@ -337,6 +358,12 @@ export function TripsPage() {
             <option value="all">All Status</option>
             <option value="scheduled">Scheduled</option>
             <option value="active">Active</option>
+            <option value="in_transit">In Transit</option>
+            <option value="started">Started</option>
+            <option value="delayed">Delayed</option>
+            <option value="en_route">En Route</option>
+            <option value="approaching">Approaching</option>
+            <option value="arrived">Arrived</option>
             <option value="completed">Completed</option>
             <option value="cancelled">Cancelled</option>
           </select>

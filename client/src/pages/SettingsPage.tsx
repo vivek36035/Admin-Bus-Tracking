@@ -126,30 +126,35 @@ export function SettingsPage() {
     let cancelled = false;
     async function initMap() {
       if (!mapContainerRef.current) return;
-      const L = await loadLeaflet();
-      if (cancelled || !mapContainerRef.current) return;
-      leafletRef.current = L;
-      const map = L.map(mapContainerRef.current, {
-        center: [form.schoolLat, form.schoolLng],
-        zoom: 13,
-      });
-      const cfg = MAP_TILE_LAYERS.default;
-      L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: cfg.maxZoom }).addTo(map);
-      markerRef.current = L.marker([form.schoolLat, form.schoolLng]).addTo(map);
-      map.on('click', async (ev: any) => {
-        // Locked in View-Only mode by default — prevent accidental location changes
-        if (!isEditingLocationRef.current) return;
-        const lat = Number(ev.latlng.lat);
-        const lng = Number(ev.latlng.lng);
-        setPendingLocation({ lat, lng, name: 'Loading place name...' });
-        const name = await reverseGeocode(lat, lng);
-        setPendingLocation((prev) =>
-          prev && prev.lat === lat && prev.lng === lng && prev.name === 'Loading place name...'
-            ? { ...prev, name }
-            : prev,
-        );
-      });
-      mapRef.current = map;
+      try {
+        const L = await loadLeaflet();
+        if (cancelled || !mapContainerRef.current) return;
+        leafletRef.current = L;
+        const map = L.map(mapContainerRef.current, {
+          center: [form.schoolLat, form.schoolLng],
+          zoom: 13,
+        });
+        const cfg = MAP_TILE_LAYERS.default;
+        L.tileLayer(cfg.url, { attribution: cfg.attribution, maxZoom: cfg.maxZoom }).addTo(map);
+        markerRef.current = L.marker([form.schoolLat, form.schoolLng]).addTo(map);
+        map.on('click', async (ev: any) => {
+          // Locked in View-Only mode by default — prevent accidental location changes
+          if (!isEditingLocationRef.current) return;
+          const lat = Number(ev.latlng.lat);
+          const lng = Number(ev.latlng.lng);
+          setPendingLocation({ lat, lng, name: 'Loading place name...' });
+          const name = await reverseGeocode(lat, lng);
+          setPendingLocation((prev) =>
+            prev && prev.lat === lat && prev.lng === lng && prev.name === 'Loading place name...'
+              ? { ...prev, name }
+              : prev,
+          );
+        });
+        mapRef.current = map;
+      } catch (err) {
+        console.error('[SettingsPage map init]', err);
+        setSavedMsg('Map failed to load. Check your internet connection.');
+      }
     }
     void initMap();
     return () => {
@@ -194,6 +199,8 @@ export function SettingsPage() {
       setPendingLocation(null);
       setIsEditingLocation(false);
       setSavedMsg('School location updated.');
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to update school location.');
     } finally {
       setSavingLocation(false);
     }
@@ -212,10 +219,10 @@ export function SettingsPage() {
           transportDeskPhone: form.transportDeskPhone.trim(),
           emergencyHelpline: form.emergencyHelpline.trim(),
           contactEmail: form.contactEmail.trim(),
-          gpsTargetIntervalSeconds: Number(form.gpsTargetIntervalSeconds) || 10,
-          staleLocationThresholdSeconds: Number(form.staleLocationThresholdSeconds) || 45,
-          defaultGeofenceRadiusMeters: Number(form.defaultGeofenceRadiusMeters) || 250,
-          retentionDays: Number(form.retentionDays) || 90,
+          gpsTargetIntervalSeconds: Math.max(1, Number(form.gpsTargetIntervalSeconds) || 10),
+          staleLocationThresholdSeconds: Math.max(10, Number(form.staleLocationThresholdSeconds) || 45),
+          defaultGeofenceRadiusMeters: Math.max(25, Number(form.defaultGeofenceRadiusMeters) || 250),
+          retentionDays: Math.max(1, Number(form.retentionDays) || 90),
           schoolLat: form.schoolLat,
           schoolLng: form.schoolLng,
           schoolLocationName: form.schoolLocationName.trim(),
@@ -224,6 +231,8 @@ export function SettingsPage() {
         { merge: true },
       );
       setSavedMsg('School configuration saved.');
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
       setSaving(false);
     }

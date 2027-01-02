@@ -119,54 +119,59 @@ export function RoutesPage() {
 
     async function init() {
       if (!mapContainerRef.current) return;
-      const L = await loadLeaflet();
-      if (cancelled || !mapContainerRef.current) return;
-      leafletRef.current = L;
+      try {
+        const L = await loadLeaflet();
+        if (cancelled || !mapContainerRef.current) return;
+        leafletRef.current = L;
 
-      const center: [number, number] =
-        schoolConfig?.schoolLat !== null &&
-        schoolConfig?.schoolLng !== null &&
-        schoolConfig?.schoolLat !== undefined &&
-        schoolConfig?.schoolLng !== undefined
-          ? [schoolConfig.schoolLat, schoolConfig.schoolLng]
-          : form.stops[0]
-            ? [form.stops[0].lat, form.stops[0].lng]
-            : [18.5204, 73.8567];
+        const center: [number, number] =
+          schoolConfig?.schoolLat !== null &&
+          schoolConfig?.schoolLng !== null &&
+          schoolConfig?.schoolLat !== undefined &&
+          schoolConfig?.schoolLng !== undefined
+            ? [schoolConfig.schoolLat, schoolConfig.schoolLng]
+            : form.stops[0]
+              ? [form.stops[0].lat, form.stops[0].lng]
+              : [18.5204, 73.8567];
 
-      const map = L.map(mapContainerRef.current, { center, zoom: 12 });
-      const cfg = MAP_TILE_LAYERS[layerKey];
-      tileLayerRef.current = L.tileLayer(cfg.url, {
-        attribution: cfg.attribution,
-        maxZoom: cfg.maxZoom,
-      }).addTo(map);
-      layerRef.current = L.layerGroup().addTo(map);
+        const map = L.map(mapContainerRef.current, { center, zoom: 12 });
+        const cfg = MAP_TILE_LAYERS[layerKey];
+        tileLayerRef.current = L.tileLayer(cfg.url, {
+          attribution: cfg.attribution,
+          maxZoom: cfg.maxZoom,
+        }).addTo(map);
+        layerRef.current = L.layerGroup().addTo(map);
 
-      map.on('click', async (ev: any) => {
-        const lat = Number(ev.latlng.lat);
-        const lng = Number(ev.latlng.lng);
-        const defaultRadius = schoolConfig?.defaultGeofenceRadiusMeters ?? 250;
-        // Show centered confirmation modal immediately with loading placeholder name
-        setPendingStop({
-          stopId: `stop_${Date.now()}`,
-          name: 'Loading place name...',
-          order: 0,
-          lat,
-          lng,
-          plannedMorningTime: '',
-          plannedAfternoonTime: '',
-          geofenceRadiusMeters: defaultRadius,
+        map.on('click', async (ev: any) => {
+          const lat = Number(ev.latlng.lat);
+          const lng = Number(ev.latlng.lng);
+          const defaultRadius = schoolConfig?.defaultGeofenceRadiusMeters ?? 250;
+          // Show centered confirmation modal immediately with loading placeholder name
+          setPendingStop({
+            stopId: `stop_${Date.now()}`,
+            name: 'Loading place name...',
+            order: 0,
+            lat,
+            lng,
+            plannedMorningTime: '',
+            plannedAfternoonTime: '',
+            geofenceRadiusMeters: defaultRadius,
+          });
+          const name = await reverseGeocode(lat, lng);
+          setPendingStop((prev) =>
+            prev && prev.lat === lat && prev.lng === lng && prev.name === 'Loading place name...'
+              ? { ...prev, name }
+              : prev,
+          );
         });
-        const name = await reverseGeocode(lat, lng);
-        setPendingStop((prev) =>
-          prev && prev.lat === lat && prev.lng === lng && prev.name === 'Loading place name...'
-            ? { ...prev, name }
-            : prev,
-        );
-      });
 
-      mapRef.current = map;
-      setMapReady(true);
-      window.setTimeout(() => map.invalidateSize(), 150);
+        mapRef.current = map;
+        setMapReady(true);
+        window.setTimeout(() => map.invalidateSize(), 150);
+      } catch (err) {
+        console.error('[RoutesPage map init]', err);
+        window.alert(err instanceof Error ? err.message : 'Failed to load map.');
+      }
     }
 
     void init();
@@ -460,6 +465,8 @@ export function RoutesPage() {
       }
       setUnsavedPromptOpen(false);
       setBuilderOpen(false);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to save route.');
     } finally {
       setSaving(false);
     }
@@ -472,7 +479,11 @@ export function RoutesPage() {
 
   const handleDeleteRoute = async (r: RouteRecord) => {
     if (!db || !window.confirm(`Delete route "${r.name}"?`)) return;
-    await deleteDoc(doc(db, 'routes', r.routeId));
+    try {
+      await deleteDoc(doc(db, 'routes', r.routeId));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to delete route.');
+    }
   };
 
   const handleApplySchoolStopToAll = async () => {
@@ -488,39 +499,61 @@ export function RoutesPage() {
     if (!window.confirm('Append the School Campus stop to all routes that do not already have it?')) {
       return;
     }
-    const firestore = db;
-    const batch = writeBatch(firestore);
-    let updatedCount = 0;
-    routes.forEach((r) => {
-      const hasSchool = r.stops.some(
-        (s) =>
-          Math.abs(s.lat - schoolConfig.schoolLat!) < 0.0005 &&
-          Math.abs(s.lng - schoolConfig.schoolLng!) < 0.0005,
-      );
-      if (!hasSchool) {
-        const nextStops: RouteStop[] = [
-          ...r.stops,
-          {
-            stopId: 'school_campus',
-            name: schoolConfig.schoolLocationName || schoolConfig.name,
-            order: r.stops.length,
-            lat: schoolConfig.schoolLat!,
-            lng: schoolConfig.schoolLng!,
-            geofenceRadiusMeters: schoolConfig.defaultGeofenceRadiusMeters,
-          },
-        ];
-        batch.update(doc(firestore, 'routes', r.routeId), {
-          stops: nextStops,
-          updatedAt: serverTimestamp(),
-        });
-        updatedCount += 1;
+    try {
+      const firestore = db;
+      const updates: Array<{ route: RouteRecord; stops: RouteStop[] }> = [];
+      routes.forEach((r) => {
+        const hasSchool = r.stops.some(
+          (s) =>
+            Math.abs(s.lat - schoolConfig.schoolLat!) < 0.0005 &&
+            Math.abs(s.lng - schoolConfig.schoolLng!) < 0.0005,
+        );
+        if (!hasSchool) {
+          updates.push({
+            route: r,
+            stops: [
+              ...r.stops,
+              {
+                stopId: 'school_campus',
+                name: schoolConfig.schoolLocationName || schoolConfig.name,
+                order: r.stops.length,
+                lat: schoolConfig.schoolLat!,
+                lng: schoolConfig.schoolLng!,
+                geofenceRadiusMeters: schoolConfig.defaultGeofenceRadiusMeters,
+              },
+            ],
+          });
+        }
+      });
+      if (updates.length === 0) {
+        window.alert('All routes already include the School stop.');
+        return;
       }
-    });
-    if (updatedCount > 0) {
-      await batch.commit();
-      window.alert(`Added School stop to ${updatedCount} route(s).`);
-    } else {
-      window.alert('All routes already include the School stop.');
+      for (let i = 0; i < updates.length; i += 400) {
+        const batch = writeBatch(firestore);
+        updates.slice(i, i + 400).forEach(({ route, stops }) => {
+          batch.update(doc(firestore, 'routes', route.routeId), {
+            stops,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+      }
+      await Promise.all(
+        updates.map(({ route, stops }) =>
+          apiRequest('/operations/sync/route', {
+            method: 'POST',
+            body: JSON.stringify({
+              routeId: route.routeId,
+              routeName: route.name,
+              stopsSnapshot: stops,
+            }),
+          }).catch(() => undefined),
+        ),
+      );
+      window.alert(`Added School stop to ${updates.length} route(s).`);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to apply school stop to routes.');
     }
   };
 

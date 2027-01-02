@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from 'react';
 import { auth, db, isFirebaseConfigured, SCHOOL_ID } from '../config/firebase';
-import { apiRequest } from '../services/api';
+import { apiRequest, ApiError } from '../services/api';
 import { isAdminStaffRole, type StaffProfile } from '../types/models';
 
 interface AuthContextValue {
@@ -34,7 +34,11 @@ async function resolveStaffProfile(firebaseUser: User): Promise<StaffProfile> {
   try {
     const res = await apiRequest<{ staff: StaffProfile }>('/auth/me');
     return res.staff;
-  } catch {
+  } catch (apiErr) {
+    // Never bypass explicit authentication/authorization denials from the server
+    if (apiErr instanceof ApiError && (apiErr.status === 401 || apiErr.status === 403)) {
+      throw apiErr;
+    }
     // Fallback to direct Firebase claim + Firestore check when Express server isn't running
     const tokenResult = await firebaseUser.getIdTokenResult();
     let role: unknown = tokenResult.claims.role;
@@ -48,7 +52,10 @@ async function resolveStaffProfile(firebaseUser: User): Promise<StaffProfile> {
         if (data.active === false) {
           throw new Error('This account has been deactivated.');
         }
-        if (!isAdminStaffRole(role)) role = data.role;
+        // Prefer authoritative Firestore role over potentially stale custom claim
+        if (typeof data.role === 'string' && data.role.trim()) {
+          role = data.role;
+        }
         if (typeof data.displayName === 'string' && data.displayName.trim()) {
           displayName = data.displayName;
         }
@@ -104,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setError(message);
         setUser(null);
         setStaff(null);
-        await signOut(firebaseAuth);
+        await signOut(firebaseAuth).catch(() => undefined);
       } finally {
         setLoading(false);
       }

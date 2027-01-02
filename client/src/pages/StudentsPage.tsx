@@ -206,19 +206,25 @@ export function StudentsPage() {
         ),
       );
       setStudentModalOpen(false);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to save student.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteStudent = async (s: StudentRecord) => {
-    if (!db || !window.confirm(`Delete student ${s.name}?`)) return;
-    await deleteDoc(doc(db, 'students', s.studentId));
-    if (s.defaultRouteId) {
-      await apiRequest('/operations/sync/route-students', {
-        method: 'POST',
-        body: JSON.stringify({ routeId: s.defaultRouteId }),
-      }).catch(() => undefined);
+    if (!db || !window.confirm(`Delete student ${s.name}? Note: any recorded fee history stays archived.`)) return;
+    try {
+      await deleteDoc(doc(db, 'students', s.studentId));
+      if (s.defaultRouteId) {
+        await apiRequest('/operations/sync/route-students', {
+          method: 'POST',
+          body: JSON.stringify({ routeId: s.defaultRouteId }),
+        }).catch(() => undefined);
+      }
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to delete student.');
     }
   };
 

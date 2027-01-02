@@ -165,6 +165,8 @@ export function FleetPage() {
       }
       setUnsavedBusPromptOpen(false);
       setBusModalOpen(false);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to save bus.');
     } finally {
       setSaving(false);
     }
@@ -177,15 +179,23 @@ export function FleetPage() {
 
   const handleToggleBus = async (bus: BusRecord) => {
     if (!db) return;
-    await updateDoc(doc(db, 'buses', bus.busId), {
-      active: !bus.active,
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await updateDoc(doc(db, 'buses', bus.busId), {
+        active: !bus.active,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to update bus status.');
+    }
   };
 
   const handleDeleteBus = async (bus: BusRecord) => {
     if (!db || !window.confirm(`Delete bus ${bus.registrationNumber}?`)) return;
-    await deleteDoc(doc(db, 'buses', bus.busId));
+    try {
+      await deleteDoc(doc(db, 'buses', bus.busId));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to delete bus.');
+    }
   };
 
   const openAddDriver = () => {
@@ -257,6 +267,8 @@ export function FleetPage() {
         });
       }
       setDriverModalOpen(false);
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to save driver.');
     } finally {
       setSaving(false);
     }
@@ -264,15 +276,23 @@ export function FleetPage() {
 
   const handleToggleDriver = async (driver: DriverRecord) => {
     if (!db) return;
-    await updateDoc(doc(db, 'drivers', driver.driverId), {
-      active: !driver.active,
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await updateDoc(doc(db, 'drivers', driver.driverId), {
+        active: !driver.active,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to update driver status.');
+    }
   };
 
   const handleDeleteDriver = async (driver: DriverRecord) => {
     if (!db || !window.confirm(`Delete driver ${driver.name}?`)) return;
-    await deleteDoc(doc(db, 'drivers', driver.driverId));
+    try {
+      await deleteDoc(doc(db, 'drivers', driver.driverId));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to delete driver.');
+    }
   };
 
   return (

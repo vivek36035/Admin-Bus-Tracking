@@ -703,6 +703,8 @@ export function LiveFleetPage() {
       }
       setCancelTarget(null);
       setCancelReason('');
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : 'Failed to cancel trip.');
     } finally {
       setCancelling(false);
     }

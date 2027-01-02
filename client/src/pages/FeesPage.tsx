@@ -48,7 +48,11 @@ function computeStatus(totalFee: number, paidAmount: number): FeeStatus {
 }
 
 function todayYmd(): string {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function downloadFeeReceiptPdf(
@@ -62,7 +66,12 @@ function downloadFeeReceiptPdf(
     return;
   }
   const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   const receiptNo = payment.id.replace(/^pay_/, 'BT-');
   const statusLabel = target.remainingAmount <= 0 ? 'PAID IN FULL' : 'PARTIAL PAYMENT';
   const statusColor = target.remainingAmount <= 0 ? '#059669' : '#D97706';
@@ -652,17 +661,22 @@ export function FeesPage() {
 
   const handleDeletePayment = async (target: MergedStudentFee, paymentId: string) => {
     if (!window.confirm('Remove this payment entry?')) return;
-    const nextPayments = target.payments.filter((p) => p.id !== paymentId);
-    await persistFeeRecord(target.student.studentId, target.totalFee, target.dueDate, nextPayments);
-    if (historyTarget && historyTarget.student.studentId === target.student.studentId) {
-      const paid = nextPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-      setHistoryTarget({
-        ...historyTarget,
-        payments: nextPayments,
-        paidAmount: paid,
-        remainingAmount: Math.max(0, target.totalFee - paid),
-        status: computeStatus(target.totalFee, paid),
-      });
+    setActionError(null);
+    try {
+      const nextPayments = target.payments.filter((p) => p.id !== paymentId);
+      await persistFeeRecord(target.student.studentId, target.totalFee, target.dueDate, nextPayments);
+      if (historyTarget && historyTarget.student.studentId === target.student.studentId) {
+        const paid = nextPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        setHistoryTarget({
+          ...historyTarget,
+          payments: nextPayments,
+          paidAmount: paid,
+          remainingAmount: Math.max(0, target.totalFee - paid),
+          status: computeStatus(target.totalFee, paid),
+        });
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to remove payment entry.');
     }
   };
 

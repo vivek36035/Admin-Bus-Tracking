@@ -77,11 +77,21 @@ export function loadLeaflet(): Promise<LeafletLib> {
 
     const existingScript = document.querySelector<HTMLScriptElement>(`script[src="${LEAFLET_JS}"]`);
     if (existingScript) {
+      if (window.L) {
+        resolve(window.L);
+        return;
+      }
       existingScript.addEventListener('load', () => {
         if (window.L) resolve(window.L);
-        else reject(new Error('Leaflet failed to initialize.'));
+        else {
+          leafletPromise = null;
+          reject(new Error('Leaflet failed to initialize.'));
+        }
       });
-      existingScript.addEventListener('error', () => reject(new Error('Failed to load Leaflet script.')));
+      existingScript.addEventListener('error', () => {
+        leafletPromise = null;
+        reject(new Error('Failed to load Leaflet script.'));
+      });
       return;
     }
 

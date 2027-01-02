@@ -41,12 +41,15 @@ router.post(
     const { email, password, displayName, phone, role } = req.body ?? {};
     if (
       typeof email !== 'string' ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
       typeof password !== 'string' ||
+      password.length < 6 ||
       typeof displayName !== 'string' ||
+      !displayName.trim() ||
       !ALL_ROLES.includes(role)
     ) {
       res.status(400).json({
-        error: 'email, password, displayName, and valid role are required.',
+        error: 'Valid email, password (min 6 chars), displayName, and role are required.',
       });
       return;
     }
@@ -56,6 +59,7 @@ router.post(
       return;
     }
 
+    let createdUid: string | null = null;
     try {
       const auth = getAdminAuth();
       const db = getAdminDb();
@@ -65,8 +69,9 @@ router.post(
         email: email.trim().toLowerCase(),
         password,
         displayName: displayName.trim(),
-        phoneNumber: typeof phone === 'string' && phone.startsWith('+') ? phone.trim() : undefined,
+        phoneNumber: typeof phone === 'string' && /^\+[1-9]\d{6,14}$/.test(phone.trim()) ? phone.trim() : undefined,
       });
+      createdUid = userRecord.uid;
 
       await auth.setCustomUserClaims(userRecord.uid, { role, schoolId, active: true });
 
@@ -106,6 +111,10 @@ router.post(
         schoolId,
       });
     } catch (err) {
+      // Roll back orphaned Firebase Auth user if claim/Firestore setup fails
+      if (createdUid) {
+        await getAdminAuth().deleteUser(createdUid).catch(() => undefined);
+      }
       const message = err instanceof Error ? err.message : 'Failed to create user account.';
       console.error('[users/provision]', err);
       res.status(400).json({ error: message });
@@ -117,8 +126,18 @@ router.patch('/:uid/role', requireAuth, requireRole('super_admin'), async (req, 
   const uid = Array.isArray(req.params.uid) ? req.params.uid[0] : req.params.uid;
   const { role, active } = req.body ?? {};
 
+  if (!uid || !uid.trim()) {
+    res.status(400).json({ error: 'Valid user UID is required.' });
+    return;
+  }
+
   if (!ALL_ROLES.includes(role)) {
     res.status(400).json({ error: 'Invalid role provided.' });
+    return;
+  }
+
+  if (uid === req.staff!.uid && (role !== 'super_admin' || active === false)) {
+    res.status(400).json({ error: 'You cannot demote or deactivate your own super_admin account.' });
     return;
   }
 
@@ -127,19 +146,29 @@ router.patch('/:uid/role', requireAuth, requireRole('super_admin'), async (req, 
     const db = getAdminDb();
     const schoolId = req.staff!.schoolId;
 
+    const targetRef = db.collection('users').doc(uid);
+    const targetDoc = await targetRef.get();
+    if (!targetDoc.exists || targetDoc.data()?.schoolId !== schoolId) {
+      res.status(404).json({ error: 'User not found in your school.' });
+      return;
+    }
+
+    const existingActive = targetDoc.data()?.active !== false;
+    const nextActive = typeof active === 'boolean' ? active : existingActive;
+
     await auth.setCustomUserClaims(uid, {
       role,
       schoolId,
-      ...(typeof active === 'boolean' ? { active } : { active: true }),
+      active: nextActive,
     });
     if (typeof active === 'boolean') {
-      await auth.updateUser(uid, { disabled: !active });
+      await auth.updateUser(uid, { disabled: !nextActive });
     }
 
-    await db.collection('users').doc(uid).set(
+    await targetRef.set(
       {
         role,
-        ...(typeof active === 'boolean' ? { active } : {}),
+        active: nextActive,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
       { merge: true },
@@ -150,10 +179,10 @@ router.patch('/:uid/role', requireAuth, requireRole('super_admin'), async (req, 
       action: 'user_role_updated',
       targetType: 'user',
       targetId: uid,
-      summary: `Updated role to ${role}${typeof active === 'boolean' ? ` (active=${active})` : ''}`,
+      summary: `Updated role to ${role} (active=${nextActive})`,
     });
 
-    res.json({ uid, role, ...(typeof active === 'boolean' ? { active } : {}) });
+    res.json({ uid, role, active: nextActive });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to update user role.';
     console.error('[users/:uid/role]', err);

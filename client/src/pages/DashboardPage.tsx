@@ -15,7 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, getCountFromServer, query, where } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../services/api';
+import { apiRequest, ApiError } from '../services/api';
 import type { DashboardSummary } from '../types/models';
 
 const EMPTY_SUMMARY: DashboardSummary = {
@@ -44,7 +44,10 @@ export function DashboardPage() {
         if (active) {
           setSummary(data);
         }
-      } catch {
+      } catch (apiErr) {
+        if (apiErr instanceof ApiError && (apiErr.status === 401 || apiErr.status === 403)) {
+          return;
+        }
         if (db) {
           try {
             const s = staff.schoolId;
@@ -149,13 +152,13 @@ export function DashboardPage() {
       to: '/history',
       iconStyle:
         summary.openAlerts > 0
-          ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
-          : 'bg-slate-200 text-ink-secondary',
+          ? 'bg-red-600 text-white shadow-sm shadow-red-600/30'
+          : 'bg-red-200/80 text-red-700',
       cardStyle:
         summary.openAlerts > 0
-          ? 'border-rose-300/90 bg-gradient-to-br from-rose-100 via-rose-50/80 to-white'
-          : 'border-slate-300/80 bg-gradient-to-br from-slate-100 to-white',
-      valueStyle: summary.openAlerts > 0 ? 'text-rose-700' : 'text-ink-primary',
+          ? 'border-red-300/90 bg-gradient-to-br from-red-100 via-red-50/80 to-white'
+          : 'border-red-200/80 bg-gradient-to-br from-red-100/70 via-red-50/60 to-white',
+      valueStyle: summary.openAlerts > 0 ? 'text-red-700' : 'text-red-600',
     },
   ];
 

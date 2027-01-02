@@ -85,7 +85,10 @@ type ReportType =
 type DatePreset = 'today' | '7d' | '30d' | 'all' | 'custom';
 
 function ymd(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function printLandscapePdf(title: string, headers: string[], rows: string[][]): void {
@@ -95,7 +98,12 @@ function printLandscapePdf(title: string, headers: string[], rows: string[][]): 
     return;
   }
   const esc = (s: string) =>
-    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    s
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   win.document.write(`<!doctype html>
 <html>
 <head>
@@ -356,6 +364,8 @@ export function HistoryPage() {
       });
       setResolveTarget(null);
       setResolveNote('');
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to resolve alert.');
     } finally {
       setResolving(false);
     }

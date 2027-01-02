@@ -1,6 +1,7 @@
 import type { LiveLocation, RouteStop } from '../types/models';
 
 const routeGeometryCache = new Map<string, Array<[number, number]>>();
+const MAX_ROUTE_CACHE = 200;
 
 export async function fetchOsrmPolyline(stops: RouteStop[]): Promise<Array<[number, number]>> {
   const validStops = stops.filter(
@@ -16,21 +17,30 @@ export async function fetchOsrmPolyline(stops: RouteStop[]): Promise<Array<[numb
     return routeGeometryCache.get(coordsParam)!;
   }
 
+  const controller = new AbortController();
+  const timer = typeof window !== 'undefined' ? window.setTimeout(() => controller.abort(), 8000) : null;
   try {
     const res = await fetch(
       `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`,
+      { signal: controller.signal },
     );
     if (!res.ok) return fallback;
     const data = await res.json();
     const coords = data?.routes?.[0]?.geometry?.coordinates;
     if (Array.isArray(coords) && coords.length > 0) {
       const polyline = coords.map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]);
+      if (routeGeometryCache.size >= MAX_ROUTE_CACHE) {
+        const firstKey = routeGeometryCache.keys().next().value;
+        if (firstKey) routeGeometryCache.delete(firstKey);
+      }
       routeGeometryCache.set(coordsParam, polyline);
       return polyline;
     }
     return fallback;
   } catch {
     return fallback;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
   }
 }
 

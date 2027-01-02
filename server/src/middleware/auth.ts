@@ -49,7 +49,9 @@ export async function requireAuth(
         res.status(403).json({ error: 'This account has been deactivated.' });
         return;
       }
-      if (!isAdminStaffRole(role)) {
+      // Prefer Firestore authoritative role so demotions take effect immediately
+      // even before the existing JWT custom claim expires.
+      if (typeof data.role === 'string' && data.role.trim()) {
         role = data.role;
       }
       if (typeof data.displayName === 'string' && data.displayName.trim()) {
@@ -76,8 +78,8 @@ export async function requireAuth(
     };
     next();
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Invalid or expired token.';
-    res.status(401).json({ error: message });
+    console.warn('[auth] Token verification failed:', err instanceof Error ? err.message : err);
+    res.status(401).json({ error: 'Invalid or expired authentication token.' });
   }
 }
 

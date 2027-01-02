@@ -15,6 +15,16 @@ type AnnouncementTarget =
   | 'driver'
   | 'pending_fees';
 
+const ALLOWED_TARGETS: readonly AnnouncementTarget[] = [
+  'all_parents',
+  'all_drivers',
+  'everyone',
+  'route_parents',
+  'trip',
+  'driver',
+  'pending_fees',
+];
+
 router.post(
   '/',
   requireAuth,
@@ -25,9 +35,17 @@ router.post(
       res.status(400).json({ error: 'Title and message body are required.' });
       return;
     }
+    if (title.trim().length > 120 || body.trim().length > 2000) {
+      res.status(400).json({ error: 'Title must be ≤120 chars and message body ≤2000 chars.' });
+      return;
+    }
 
-    const normalizedTarget: AnnouncementTarget =
-      target === 'all' ? 'all_parents' : target || 'all_parents';
+    const rawTarget = target === 'all' ? 'all_parents' : target || 'all_parents';
+    if (!ALLOWED_TARGETS.includes(rawTarget as AnnouncementTarget)) {
+      res.status(400).json({ error: 'Invalid announcement target audience.' });
+      return;
+    }
+    const normalizedTarget = rawTarget as AnnouncementTarget;
 
     try {
       const db = getAdminDb();
@@ -71,6 +89,10 @@ router.post(
             .where('active', '==', true)
             .get(),
         ]);
+        if (!routeDoc.exists || routeDoc.data()?.schoolId !== schoolId) {
+          res.status(404).json({ error: 'Selected route not found in your school.' });
+          return;
+        }
         studentsSnap.docs.forEach((d) => {
           const gIds = d.data().guardianIds;
           if (Array.isArray(gIds)) {
@@ -79,7 +101,7 @@ router.post(
             });
           }
         });
-        const rName = routeDoc.exists ? routeDoc.data()?.name : routeId.trim();
+        const rName = routeDoc.data()?.name || routeId.trim();
         targetLabel = `Parents of Route: ${rName}`;
       }
 
@@ -89,8 +111,8 @@ router.post(
           return;
         }
         const tripDoc = await db.collection('trips').doc(tripId.trim()).get();
-        if (!tripDoc.exists) {
-          res.status(404).json({ error: 'Selected trip not found.' });
+        if (!tripDoc.exists || tripDoc.data()?.schoolId !== schoolId) {
+          res.status(404).json({ error: 'Selected trip not found in your school.' });
           return;
         }
         const tripData = tripDoc.data() ?? {};
@@ -111,11 +133,16 @@ router.post(
           res.status(400).json({ error: 'driverId is required for Specific Driver.' });
           return;
         }
+        const [driverUser, driverProfileDoc] = await Promise.all([
+          db.collection('users').doc(driverId.trim()).get(),
+          db.collection('drivers').doc(driverId.trim()).get(),
+        ]);
+        const driverProfile = driverUser.exists ? driverUser.data() : driverProfileDoc.data();
+        if (!driverProfile || driverProfile.schoolId !== schoolId) {
+          res.status(404).json({ error: 'Selected driver not found in your school.' });
+          return;
+        }
         recipientSet.add(driverId.trim());
-        const driverUser = await db.collection('users').doc(driverId.trim()).get();
-        const driverProfile = driverUser.exists
-          ? driverUser.data()
-          : (await db.collection('drivers').doc(driverId.trim()).get()).data();
         const dName = driverProfile?.displayName || driverProfile?.name || driverId.trim();
         targetLabel = `Driver: ${dName}`;
       }
@@ -233,7 +260,7 @@ router.post(
         targetLabel,
         recipientCount: recipientUids.length,
         pushDispatched,
-        ...(pushError ? { pushError } : {}),
+        ...(pushError ? { pushError: 'Push notification could not be delivered.' } : {}),
       });
     } catch (err) {
       console.error('[announcements POST]', err);

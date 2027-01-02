@@ -11,7 +11,7 @@ import { Megaphone, Send } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { db } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../services/api';
+import { apiRequest, ApiError } from '../services/api';
 import type {
   DriverRecord,
   NotificationRecord,
@@ -141,7 +141,12 @@ export function AnnouncementsPage() {
       window.setTimeout(() => setStatusMsg(null), 4000);
       setTitle('');
       setBody('');
-    } catch {
+    } catch (apiErr) {
+      // Only fall back when the Express API is unreachable/unavailable — never on 400/401/403/500 validation or auth errors
+      if (apiErr instanceof ApiError && apiErr.status !== 503 && apiErr.status !== 504) {
+        setErrorMsg(apiErr.message);
+        return;
+      }
       // Spark-plan direct Firestore fallback if Express server isn't running
       if (db) {
         try {
@@ -178,6 +183,8 @@ export function AnnouncementsPage() {
         } catch (fsErr) {
           setErrorMsg(fsErr instanceof Error ? fsErr.message : 'Failed to send announcement.');
         }
+      } else {
+        setErrorMsg(apiErr instanceof Error ? apiErr.message : 'Failed to send announcement.');
       }
     } finally {
       setSending(false);
